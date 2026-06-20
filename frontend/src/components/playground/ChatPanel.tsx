@@ -1,0 +1,171 @@
+"use client";
+
+import { useState, useEffect, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Send, Square, Loader2 } from "lucide-react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { agentsApi } from "@/lib/api-client";
+import { useAgentRun } from "@/hooks/useAgentRun";
+import { useAgentStore } from "@/stores/agent-store";
+
+interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export function ChatPanel() {
+  const [input, setInput] = useState("");
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  const { selectedAgent, setSelectedAgent } = useAgentStore();
+  const { startRun, cancelRun, isRunning, streamingOutput } = useAgentRun();
+
+  // Fetch agents for selector
+  const { data: agents = [] } = useQuery({
+    queryKey: ["agents"],
+    queryFn: agentsApi.list,
+  });
+
+  // Auto-select first agent
+  useEffect(() => {
+    if (agents.length > 0 && !selectedAgent) {
+      setSelectedAgent(agents[0]);
+    }
+  }, [agents, selectedAgent, setSelectedAgent]);
+
+  // Auto-scroll to bottom
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, streamingOutput]);
+
+  // Add streaming output as assistant message
+  useEffect(() => {
+    if (streamingOutput && !isRunning) {
+      setMessages((prev) => [
+        ...prev.slice(0, -1), // Remove the "thinking" message
+        { role: "assistant", content: streamingOutput },
+      ]);
+    }
+  }, [streamingOutput, isRunning]);
+
+  const handleSend = async () => {
+    if (!input.trim() || !selectedAgent || isRunning) return;
+
+    const userMessage: ChatMessage = { role: "user", content: input };
+    const thinkingMessage: ChatMessage = { role: "assistant", content: "" };
+    setMessages((prev) => [...prev, userMessage, thinkingMessage]);
+    setInput("");
+
+    await startRun(selectedAgent.id, input);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    }
+  };
+
+  return (
+    <div className="flex h-full flex-col">
+      {/* Agent Selector */}
+      <div className="flex items-center gap-2 border-b px-4 py-2">
+        <span className="text-sm text-muted-foreground">Agent:</span>
+        <select
+          className="flex-1 rounded-md border bg-background px-3 py-1.5 text-sm"
+          value={selectedAgent?.id || ""}
+          onChange={(e) => {
+            const agent = agents.find((a) => a.id === e.target.value);
+            setSelectedAgent(agent || null);
+          }}
+        >
+          <option value="">Select an agent...</option>
+          {agents.map((agent) => (
+            <option key={agent.id} value={agent.id}>
+              {agent.name}
+            </option>
+          ))}
+        </select>
+        {selectedAgent && (
+          <Badge variant="outline">{selectedAgent.agent_type}</Badge>
+        )}
+      </div>
+
+      {/* Messages */}
+      <ScrollArea className="flex-1 p-4">
+        <div className="mx-auto max-w-3xl space-y-4">
+          {messages.length === 0 && (
+            <div className="flex h-full items-center justify-center text-center">
+              <div>
+                <p className="text-lg font-medium">Start a conversation</p>
+                <p className="text-sm text-muted-foreground">
+                  Select an agent and type a message to begin
+                </p>
+              </div>
+            </div>
+          )}
+          {messages.map((msg, i) => (
+            <div
+              key={i}
+              className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+            >
+              <Card
+                className={`max-w-[80%] ${
+                  msg.role === "user"
+                    ? "bg-violet-500 text-white"
+                    : "bg-muted"
+                }`}
+              >
+                <CardContent className="p-3">
+                  {msg.role === "assistant" && !msg.content ? (
+                    <div className="flex items-center gap-2">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span className="text-sm">Thinking...</span>
+                    </div>
+                  ) : (
+                    <div className="prose prose-sm dark:prose-invert max-w-none">
+                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                        {msg.content}
+                      </ReactMarkdown>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          ))}
+          <div ref={messagesEndRef} />
+        </div>
+      </ScrollArea>
+
+      {/* Input */}
+      <div className="border-t p-4">
+        <div className="mx-auto flex max-w-3xl gap-2">
+          <Textarea
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Type a message... (Enter to send, Shift+Enter for new line)"
+            className="min-h-[60px] resize-none"
+            disabled={isRunning}
+          />
+          {isRunning ? (
+            <Button variant="destructive" onClick={cancelRun} className="self-end">
+              <Square className="h-4 w-4" />
+            </Button>
+          ) : (
+            <Button onClick={handleSend} disabled={!input.trim() || !selectedAgent} className="self-end">
+              <Send className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
