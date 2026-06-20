@@ -1,0 +1,60 @@
+{
+  "name": "Document Q&A",
+  "description": "A RAG-based agent that answers questions about your uploaded documents. Retrieves relevant passages from a knowledge base and generates accurate, grounded answers.",
+  "category": "rag",
+  "author": "AI Agent Playground",
+  "tags": ["rag", "documents", "qa", "knowledge-base"],
+  "graph_json": {
+    "nodes": [
+      {
+        "id": "prompt-1",
+        "type": "prompt_template",
+        "position": { "x": 50, "y": 250 },
+        "data": {
+          "label": "Question Formatter",
+          "template": "User question: {{input}}\n\nUse the retrieved context below to answer the question accurately. If the context doesn't contain relevant information, say so clearly.",
+          "description": "Formats the user question for the RAG pipeline"
+        }
+      },
+      {
+        "id": "rag-1",
+        "type": "rag_retriever",
+        "position": { "x": 350, "y": 100 },
+        "data": {
+          "label": "Document Retriever",
+          "kb_id": "",
+          "top_k": 5,
+          "score_threshold": 0.5,
+          "description": "Retrieves relevant document chunks from the knowledge base"
+        }
+      },
+      {
+        "id": "llm-1",
+        "type": "llm_call",
+        "position": { "x": 650, "y": 250 },
+        "data": {
+          "label": "Answer Generator",
+          "model": "openai/gpt-4o",
+          "system_prompt": "You are a helpful document Q&A assistant. Use ONLY the provided document context to answer questions. Be precise, cite specific passages when possible, and clearly indicate when information is not available in the documents.",
+          "temperature": 0.1,
+          "description": "Generates an answer grounded in the retrieved documents"
+        }
+      },
+      {
+        "id": "output-1",
+        "type": "output",
+        "position": { "x": 950, "y": 250 },
+        "data": {
+          "label": "Answer",
+          "description": "The document-grounded answer"
+        }
+      }
+    ],
+    "edges": [
+      { "id": "e1", "source": "prompt-1", "target": "rag-1", "sourceHandle": "output", "targetHandle": "query" },
+      { "id": "e2", "source": "prompt-1", "target": "llm-1", "sourceHandle": "output", "targetHandle": "input" },
+      { "id": "e3", "source": "rag-1", "target": "llm-1", "sourceHandle": "context", "targetHandle": "context" },
+      { "id": "e4", "source": "llm-1", "target": "output-1", "sourceHandle": "output", "targetHandle": "input" }
+    ]
+  }
+}

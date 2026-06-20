@@ -1,0 +1,58 @@
+{
+  "name": "Research Assistant",
+  "description": "An agent that researches a topic by searching the web, summarizing findings, and producing a structured report. Great for gathering information on any subject.",
+  "category": "research",
+  "author": "AI Agent Playground",
+  "tags": ["research", "web-search", "summarization"],
+  "graph_json": {
+    "nodes": [
+      {
+        "id": "input-1",
+        "type": "prompt_template",
+        "position": { "x": 50, "y": 200 },
+        "data": {
+          "label": "Research Prompt",
+          "template": "You are a research assistant. Your task is to thoroughly research the following topic and provide a comprehensive, well-structured report.\n\nTopic: {{input}}\n\nPlease:\n1. Search for relevant information\n2. Analyze and synthesize the findings\n3. Present a structured report with key insights",
+          "description": "Creates the research prompt with user input"
+        }
+      },
+      {
+        "id": "tool-1",
+        "type": "tool",
+        "position": { "x": 350, "y": 100 },
+        "data": {
+          "label": "Web Search",
+          "tool_name": "web_search",
+          "description": "Searches the web for relevant information"
+        }
+      },
+      {
+        "id": "llm-1",
+        "type": "llm_call",
+        "position": { "x": 350, "y": 300 },
+        "data": {
+          "label": "Analyze & Report",
+          "model": "openai/gpt-4o",
+          "system_prompt": "You are an expert research analyst. Write clear, well-structured reports with citations where possible.",
+          "temperature": 0.3,
+          "description": "Analyzes search results and generates the research report"
+        }
+      },
+      {
+        "id": "output-1",
+        "type": "output",
+        "position": { "x": 650, "y": 200 },
+        "data": {
+          "label": "Research Report",
+          "description": "The final research report"
+        }
+      }
+    ],
+    "edges": [
+      { "id": "e1", "source": "input-1", "target": "tool-1", "sourceHandle": "output", "targetHandle": "input" },
+      { "id": "e2", "source": "input-1", "target": "llm-1", "sourceHandle": "output", "targetHandle": "input" },
+      { "id": "e3", "source": "tool-1", "target": "llm-1", "sourceHandle": "output", "targetHandle": "context" },
+      { "id": "e4", "source": "llm-1", "target": "output-1", "sourceHandle": "output", "targetHandle": "input" }
+    ]
+  }
+}

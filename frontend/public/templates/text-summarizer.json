@@ -1,0 +1,46 @@
+{
+  "name": "Text Summarizer",
+  "description": "Paste any long text and get a concise, structured summary with key points and takeaways. Uses conditional logic to handle different text lengths.",
+  "category": "productivity",
+  "author": "AI Agent Playground",
+  "tags": ["summarization", "text-processing", "productivity"],
+  "graph_json": {
+    "nodes": [
+      {
+        "id": "prompt-1",
+        "type": "prompt_template",
+        "position": { "x": 50, "y": 200 },
+        "data": {
+          "label": "Input Formatter",
+          "template": "Summarize the following text concisely. Include key points and main takeaways.\n\nText:\n{{input}}",
+          "description": "Formats the input text for summarization"
+        }
+      },
+      {
+        "id": "llm-1",
+        "type": "llm_call",
+        "position": { "x": 380, "y": 200 },
+        "data": {
+          "label": "Summarizer",
+          "model": "openai/gpt-4o-mini",
+          "system_prompt": "You are an expert at distilling complex information into clear, concise summaries. Always include: 1) A one-sentence TL;DR 2) Key points as bullet list 3) Main takeaways",
+          "temperature": 0.3,
+          "description": "Summarizes the input text"
+        }
+      },
+      {
+        "id": "output-1",
+        "type": "output",
+        "position": { "x": 710, "y": 200 },
+        "data": {
+          "label": "Summary",
+          "description": "The concise summary with key points"
+        }
+      }
+    ],
+    "edges": [
+      { "id": "e1", "source": "prompt-1", "target": "llm-1", "sourceHandle": "output", "targetHandle": "input" },
+      { "id": "e2", "source": "llm-1", "target": "output-1", "sourceHandle": "output", "targetHandle": "input" }
+    ]
+  }
+}

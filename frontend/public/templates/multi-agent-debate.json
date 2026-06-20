@@ -1,0 +1,58 @@
+{
+  "name": "Multi-Agent Debate",
+  "description": "Two agents argue opposite sides of a topic, then a judge agent synthesizes the best arguments into a balanced conclusion. Demonstrates multi-agent orchestration.",
+  "category": "multi-agent",
+  "author": "AI Agent Playground",
+  "tags": ["multi-agent", "debate", "orchestration", "advanced"],
+  "graph_json": {
+    "nodes": [
+      {
+        "id": "prompt-1",
+        "type": "prompt_template",
+        "position": { "x": 50, "y": 200 },
+        "data": {
+          "label": "Debate Topic",
+          "template": "Debate topic: {{input}}\n\nProvide well-reasoned arguments.",
+          "description": "Sets up the debate topic"
+        }
+      },
+      {
+        "id": "router-1",
+        "type": "multi_agent_router",
+        "position": { "x": 350, "y": 200 },
+        "data": {
+          "label": "Debate Router",
+          "strategy": "parallel",
+          "agent_ids": [],
+          "description": "Routes to Pro and Con agents in parallel (configure agent IDs after creating them)"
+        }
+      },
+      {
+        "id": "llm-judge",
+        "type": "llm_call",
+        "position": { "x": 650, "y": 200 },
+        "data": {
+          "label": "Judge",
+          "model": "openai/gpt-4o",
+          "system_prompt": "You are a neutral debate judge. Review arguments from both sides, identify the strongest points from each, and synthesize a balanced, nuanced conclusion. Acknowledge where each side has merit.",
+          "temperature": 0.2,
+          "description": "Synthesizes both sides into a balanced conclusion"
+        }
+      },
+      {
+        "id": "output-1",
+        "type": "output",
+        "position": { "x": 950, "y": 200 },
+        "data": {
+          "label": "Debate Result",
+          "description": "The synthesized debate conclusion"
+        }
+      }
+    ],
+    "edges": [
+      { "id": "e1", "source": "prompt-1", "target": "router-1", "sourceHandle": "output", "targetHandle": "input" },
+      { "id": "e2", "source": "router-1", "target": "llm-judge", "sourceHandle": "output", "targetHandle": "input" },
+      { "id": "e3", "source": "llm-judge", "target": "output-1", "sourceHandle": "output", "targetHandle": "input" }
+    ]
+  }
+}

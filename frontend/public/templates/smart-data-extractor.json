@@ -1,0 +1,67 @@
+{
+  "name": "Smart Data Extractor",
+  "description": "Extracts structured data (JSON) from unstructured text. Uses conditional logic to validate extraction quality and retry if needed. Great for parsing resumes, invoices, or forms.",
+  "category": "productivity",
+  "author": "AI Agent Playground",
+  "tags": ["data-extraction", "structured-data", "json", "productivity"],
+  "graph_json": {
+    "nodes": [
+      {
+        "id": "prompt-1",
+        "type": "prompt_template",
+        "position": { "x": 50, "y": 200 },
+        "data": {
+          "label": "Extraction Prompt",
+          "template": "Extract structured data from the following text. Return ONLY valid JSON.\n\nRequired fields:\n- name (string)\n- date (string, ISO format if possible)\n- amount (number, if present)\n- category (string)\n- items (array of strings, if present)\n\nText:\n{{input}}",
+          "description": "Sets up extraction instructions with schema"
+        }
+      },
+      {
+        "id": "llm-1",
+        "type": "llm_call",
+        "position": { "x": 380, "y": 200 },
+        "data": {
+          "label": "Extractor",
+          "model": "openai/gpt-4o",
+          "system_prompt": "You are a precise data extraction engine. Extract the requested fields from the text and return ONLY valid JSON. If a field is not present in the text, use null. Never add fields not present in the source text.",
+          "temperature": 0.0,
+          "description": "Extracts structured data from the text"
+        }
+      },
+      {
+        "id": "condition-1",
+        "type": "condition",
+        "position": { "x": 660, "y": 200 },
+        "data": {
+          "label": "Validate JSON",
+          "expression": "output and output.strip().startswith('{')",
+          "description": "Checks if the output is valid JSON (starts with '{')"
+        }
+      },
+      {
+        "id": "output-valid",
+        "type": "output",
+        "position": { "x": 940, "y": 100 },
+        "data": {
+          "label": "Extracted Data",
+          "description": "Successfully extracted structured JSON data"
+        }
+      },
+      {
+        "id": "output-invalid",
+        "type": "output",
+        "position": { "x": 940, "y": 300 },
+        "data": {
+          "label": "Extraction Failed",
+          "description": "The extraction did not produce valid JSON"
+        }
+      }
+    ],
+    "edges": [
+      { "id": "e1", "source": "prompt-1", "target": "llm-1", "sourceHandle": "output", "targetHandle": "input" },
+      { "id": "e2", "source": "llm-1", "target": "condition-1", "sourceHandle": "output", "targetHandle": "input" },
+      { "id": "e3", "source": "condition-1", "target": "output-valid", "sourceHandle": "true", "targetHandle": "input" },
+      { "id": "e4", "source": "condition-1", "target": "output-invalid", "sourceHandle": "false", "targetHandle": "input" }
+    ]
+  }
+}

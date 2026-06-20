@@ -1,0 +1,46 @@
+{
+  "name": "Code Reviewer",
+  "description": "An agent that reviews code for best practices, potential bugs, performance issues, and security vulnerabilities. Paste your code and get actionable feedback.",
+  "category": "development",
+  "author": "AI Agent Playground",
+  "tags": ["code-review", "development", "best-practices"],
+  "graph_json": {
+    "nodes": [
+      {
+        "id": "prompt-1",
+        "type": "prompt_template",
+        "position": { "x": 50, "y": 200 },
+        "data": {
+          "label": "Review Prompt",
+          "template": "You are a senior code reviewer. Analyze the following code for:\n\n1. **Bugs & Errors**: Logic errors, null handling, race conditions\n2. **Best Practices**: Code style, naming conventions, design patterns\n3. **Performance**: Inefficient algorithms, unnecessary operations\n4. **Security**: Injection risks, auth issues, data exposure\n5. **Readability**: Complexity, documentation, maintainability\n\nProvide specific, actionable feedback with code examples.\n\nCode to review:\n```\n{{input}}\n```",
+          "description": "Builds a structured code review prompt"
+        }
+      },
+      {
+        "id": "llm-1",
+        "type": "llm_call",
+        "position": { "x": 400, "y": 200 },
+        "data": {
+          "label": "Code Analysis",
+          "model": "anthropic/claude-3-5-sonnet",
+          "system_prompt": "You are a world-class software engineer and code reviewer with deep expertise in multiple programming languages, design patterns, and security best practices. Provide thorough, constructive code reviews.",
+          "temperature": 0.2,
+          "description": "Analyzes the code using the LLM"
+        }
+      },
+      {
+        "id": "output-1",
+        "type": "output",
+        "position": { "x": 750, "y": 200 },
+        "data": {
+          "label": "Review Output",
+          "description": "The structured code review result"
+        }
+      }
+    ],
+    "edges": [
+      { "id": "e1", "source": "prompt-1", "target": "llm-1", "sourceHandle": "output", "targetHandle": "input" },
+      { "id": "e2", "source": "llm-1", "target": "output-1", "sourceHandle": "output", "targetHandle": "input" }
+    ]
+  }
+}
