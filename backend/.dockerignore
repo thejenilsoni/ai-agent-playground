@@ -1,0 +1,13 @@
+__pycache__
+*.pyc
+.venv
+venv
+*.egg-info
+.git
+.gitignore
+.env
+.env.*
+data/
+uploads/
+tests/
+*.md

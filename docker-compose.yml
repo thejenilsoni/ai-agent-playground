@@ -1,0 +1,62 @@
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+      - ./data:/app/data
+      - ./uploads:/app/uploads
+    environment:
+      - DATABASE_URL=sqlite+aiosqlite:///./data/playground.db
+      - CORS_ORIGINS=http://localhost:3000
+      - UPLOAD_DIR=/app/uploads
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+      - NEXT_PUBLIC_WS_URL=ws://localhost:8000
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # Production profile: use `docker compose --profile production up --build`
+  backend-prod:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    profiles: ["production"]
+    ports:
+      - "8000:8000"
+    volumes:
+      - playground-data:/app/data
+      - playground-uploads:/app/uploads
+    env_file:
+      - .env
+    restart: unless-stopped
+
+  frontend-prod:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    profiles: ["production"]
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://backend-prod:8000
+      - NEXT_PUBLIC_WS_URL=ws://backend-prod:8000
+    depends_on:
+      - backend-prod
+    restart: unless-stopped
+
+volumes:
+  playground-data:
+  playground-uploads:
