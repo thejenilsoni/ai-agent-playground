@@ -6,6 +6,15 @@ import { WebSocketClient } from "@/lib/ws-client";
 import { useAgentStore } from "@/stores/agent-store";
 import type { StreamEvent } from "@/types/run";
 
+/** Callbacks fired at the moment a run actually finishes or fails - not
+ * derived after the fact from state, so callers can react to them (e.g.
+ * to finalize a chat message) without needing an effect that watches for
+ * state transitions. */
+export interface AgentRunCallbacks {
+  onError?: (message: string) => void;
+  onComplete?: (finalOutput: string) => void;
+}
+
 export function useAgentRun() {
   const wsRef = useRef<WebSocketClient | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +34,7 @@ export function useAgentRun() {
   } = useAgentStore();
 
   const startRun = useCallback(
-    async (agentId: string, input: string) => {
+    async (agentId: string, input: string, callbacks?: AgentRunCallbacks) => {
       clearRunState();
       setError(null);
       setIsRunning(true);
@@ -105,17 +114,25 @@ export function useAgentRun() {
             });
             setError(event.message);
             toast.error(`Agent run failed: ${event.message}`);
+            callbacks?.onError?.(event.message);
             break;
 
           case "run_complete":
             setIsRunning(false);
             setActiveNodeId(null);
+            callbacks?.onComplete?.(useAgentStore.getState().streamingOutput);
             break;
         }
       });
 
       ws.onError(() => {
-        setError((prev) => prev ?? "Lost connection to the server.");
+        setError((prev) => {
+          const next = prev ?? "Lost connection to the server.";
+          if (next !== prev) {
+            callbacks?.onError?.(next);
+          }
+          return next;
+        });
         toast.error("Lost connection to the server while running the agent.");
         setIsRunning(false);
         setActiveNodeId(null);
@@ -136,6 +153,7 @@ export function useAgentRun() {
         setError(message);
         toast.error(message);
         setIsRunning(false);
+        callbacks?.onError?.(message);
       }
     },
     [

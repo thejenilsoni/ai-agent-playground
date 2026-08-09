@@ -88,14 +88,12 @@ class TestConditionBranching:
 async def test_cyclic_graph_terminates_instead_of_hanging():
     """A cycle (a -> b -> a) must not cause execute_graph to hang forever.
 
-    Under the executor's current queueing rules, a node is only re-eligible
-    for the ready queue while it is NOT yet in the `completed` set. Once a
-    node finishes it is added to `completed` and can never be re-queued, so a
-    cycle edge pointing back to an already-completed node is simply not
-    followed. That means each node here runs exactly once and execution
-    terminates on its own (neither node is type "output" or terminal here, so
-    final_output stays empty) - this test's main assertion is that the call
-    returns promptly rather than looping forever.
+    The executor now runs an upfront cycle check over the whole graph before
+    executing anything. A cyclic graph is rejected immediately with a clear
+    error and no nodes run at all - final_output stays empty because nothing
+    ever executes. This test's main assertion is still that the call returns
+    promptly rather than looping forever, but now via fast, deliberate
+    rejection instead of silent partial execution.
     """
     graph = {
         "nodes": [
@@ -114,6 +112,7 @@ async def test_cyclic_graph_terminates_instead_of_hanging():
 
 
 async def test_self_loop_node_terminates_instead_of_hanging():
+    """A self-loop (a -> a) is also a cycle and must be rejected upfront."""
     graph = {
         "nodes": [
             {"id": "a", "type": "output", "data": {"format": "plain"}},
@@ -123,6 +122,39 @@ async def test_self_loop_node_terminates_instead_of_hanging():
     result = await asyncio.wait_for(
         execute_graph(graph=graph, input_text="loopy", agent_id="agent-self-loop"), timeout=5
     )
-    # "a" is its own only incoming edge, so it's never a start node under the
-    # normal rule; execute_graph falls back to using nodes[0] as the start.
-    assert result == "loopy"
+    # The graph is rejected before execution starts, so the node never runs
+    # and there is no output.
+    assert result == ""
+
+
+async def test_diamond_graph_executes_correctly_without_false_positive_cycle():
+    """A -> B, A -> C, B -> D, C -> D is acyclic branching, not a cycle.
+
+    D has two incoming edges from B and C (both reachable from A via two
+    different paths) - this must not be mistaken for a cycle by the upfront
+    DAG check, and D should only run once both B and C have completed.
+    """
+    graph = {
+        "nodes": [
+            {"id": "a", "type": "prompt_template", "data": {"template": "A", "variables": []}},
+            {"id": "b", "type": "prompt_template", "data": {"template": "B", "variables": []}},
+            {"id": "c", "type": "prompt_template", "data": {"template": "C", "variables": []}},
+            {"id": "d", "type": "output", "data": {"format": "plain"}},
+        ],
+        "edges": [
+            {"source": "a", "target": "b"},
+            {"source": "a", "target": "c"},
+            {"source": "b", "target": "d"},
+            {"source": "c", "target": "d"},
+        ],
+    }
+    result = await asyncio.wait_for(
+        execute_graph(graph=graph, input_text="start", agent_id="agent-diamond"), timeout=5
+    )
+    # D only becomes ready once both B and C (its two upstream branches) have
+    # completed - proving the diamond shape (two paths converging on one
+    # node) is handled correctly and isn't mistaken for a cycle. D reads
+    # whichever upstream value landed last under the "output" input key
+    # (C, since c->d is processed after b->d) and passes it through as
+    # plain-format output.
+    assert result == "C"

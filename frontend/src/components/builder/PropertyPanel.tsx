@@ -24,17 +24,21 @@ export function PropertyPanel({
   onDeleteNode,
   onClose,
 }: PropertyPanelProps) {
-  if (!selectedNode) return null;
-
-  const nodeType = selectedNode.type || "unknown";
-  const nodeData = (selectedNode.data || {}) as Record<string, unknown>;
+  // Hooks must run unconditionally on every render, so the "nothing
+  // selected" early return has to come after them - guard the derived
+  // values and the callback body against a null selectedNode instead.
+  const nodeType = selectedNode?.type || "unknown";
+  const nodeData = (selectedNode?.data || {}) as Record<string, unknown>;
 
   const updateField = useCallback(
     (key: string, value: unknown) => {
+      if (!selectedNode) return;
       onUpdateNode(selectedNode.id, { ...nodeData, [key]: value });
     },
-    [selectedNode.id, nodeData, onUpdateNode],
+    [selectedNode, nodeData, onUpdateNode],
   );
+
+  if (!selectedNode) return null;
 
   return (
     <div className="flex h-full w-72 flex-col border-l bg-card">
