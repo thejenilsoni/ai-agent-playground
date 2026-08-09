@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, type DragEvent } from "react";
+import { useCallback, useEffect, useRef, type DragEvent } from "react";
 import {
   ReactFlow,
   Background,
@@ -40,6 +40,27 @@ export function Canvas({
   const [nodes, setNodes, onNodesChangeInternal] = useNodesState(externalNodes || initialNodes);
   const [edges, setEdges, onEdgesChangeInternal] = useEdgesState(externalEdges || initialEdges);
   const instanceRef = useRef<{ screenToFlowPosition: (pos: { x: number; y: number }) => { x: number; y: number } } | null>(null);
+
+  // useNodesState/useEdgesState only consume their initial argument once, on
+  // mount — they don't re-derive from the nodes/edges props on later
+  // renders. When the parent wholesale-replaces the graph (loading an agent,
+  // importing JSON, clearing), sync that replacement into internal state
+  // here so the canvas actually reflects it.
+  const prevExternalNodesRef = useRef(externalNodes);
+  useEffect(() => {
+    if (externalNodes && externalNodes !== prevExternalNodesRef.current) {
+      prevExternalNodesRef.current = externalNodes;
+      setNodes(externalNodes);
+    }
+  }, [externalNodes, setNodes]);
+
+  const prevExternalEdgesRef = useRef(externalEdges);
+  useEffect(() => {
+    if (externalEdges && externalEdges !== prevExternalEdgesRef.current) {
+      prevExternalEdgesRef.current = externalEdges;
+      setEdges(externalEdges);
+    }
+  }, [externalEdges, setEdges]);
 
   const onConnect = useCallback(
     (params: Connection) => {
@@ -83,36 +104,37 @@ export function Canvas({
       };
 
       setNodes((nds) => [...nds, newNode]);
-      onNodesChange?.([...nodes, newNode]);
     },
-    [setNodes, nodes, onNodesChange],
+    [setNodes],
   );
 
   const onNodesChangeWrapper = useCallback(
     (changes: NodeChange[]) => {
       onNodesChangeInternal(changes);
-      setTimeout(() => {
-        setNodes((currentNodes) => {
-          onNodesChange?.(currentNodes);
-          return currentNodes;
-        });
-      }, 0);
     },
-    [onNodesChangeInternal, onNodesChange, setNodes],
+    [onNodesChangeInternal],
   );
 
   const onEdgesChangeWrapper = useCallback(
     (changes: EdgeChange[]) => {
       onEdgesChangeInternal(changes);
-      setTimeout(() => {
-        setEdges((currentEdges) => {
-          onEdgesChange?.(currentEdges);
-          return currentEdges;
-        });
-      }, 0);
     },
-    [onEdgesChangeInternal, onEdgesChange, setEdges],
+    [onEdgesChangeInternal],
   );
+
+  // Notify the parent after nodes/edges actually change, instead of calling
+  // its setState from inside a setNodes/setEdges updater (which runs during
+  // React's render phase and triggers "Cannot update a component while
+  // rendering a different component").
+  useEffect(() => {
+    onNodesChange?.(nodes);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nodes]);
+
+  useEffect(() => {
+    onEdgesChange?.(edges);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [edges]);
 
   // Apply active node styling
   const styledNodes = activeNodeId
