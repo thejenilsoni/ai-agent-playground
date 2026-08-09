@@ -13,14 +13,21 @@ class VectorStore:
         self.embedding_model = embedding_model
         self.chunks: list[dict[str, Any]] = []  # {text, embedding, metadata}
 
-    async def add_chunks(self, texts: list[str], embeddings: list[list[float]], metadatas: list[dict] | None = None) -> None:
+    async def add_chunks(
+        self,
+        texts: list[str],
+        embeddings: list[list[float]],
+        metadatas: list[dict[str, Any]] | None = None,
+    ) -> None:
         """Add chunks with their embeddings to the store."""
         for i, (text, embedding) in enumerate(zip(texts, embeddings)):
-            self.chunks.append({
-                "text": text,
-                "embedding": np.array(embedding, dtype=np.float32),
-                "metadata": (metadatas or [{}])[i] if metadatas else {},
-            })
+            self.chunks.append(
+                {
+                    "text": text,
+                    "embedding": np.array(embedding, dtype=np.float32),
+                    "metadata": (metadatas or [{}])[i] if metadatas else {},
+                }
+            )
 
     async def search(
         self,
@@ -34,6 +41,7 @@ class VectorStore:
 
         # Embed the query
         from app.rag.embedder import embed_text
+
         query_embedding = await embed_text(query, self.embedding_model)
         query_vec = np.array(query_embedding, dtype=np.float32)
 
@@ -42,11 +50,13 @@ class VectorStore:
         for chunk in self.chunks:
             similarity = _cosine_similarity(query_vec, chunk["embedding"])
             if similarity >= score_threshold:
-                results.append({
-                    "text": chunk["text"],
-                    "score": float(similarity),
-                    "metadata": chunk["metadata"],
-                })
+                results.append(
+                    {
+                        "text": chunk["text"],
+                        "score": float(similarity),
+                        "metadata": chunk["metadata"],
+                    }
+                )
 
         # Sort by score descending
         results.sort(key=lambda x: x["score"], reverse=True)

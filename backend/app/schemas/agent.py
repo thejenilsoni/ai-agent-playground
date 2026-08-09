@@ -10,8 +10,10 @@ class NodeConfig(BaseModel):
     """Configuration for a single node in the agent graph."""
 
     id: str
-    type: str  # prompt_template, llm_call, tool, rag_retriever, condition, output, multi_agent_router
-    position: dict[str, float] = Field(default_factory=lambda: {"x": 0, "y": 0})
+    type: (
+        str  # prompt_template, llm_call, tool, rag_retriever, condition, output, multi_agent_router
+    )
+    position: dict[str, float] = Field(default_factory=lambda: {"x": 0.0, "y": 0.0})
     data: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -21,8 +23,8 @@ class EdgeConfig(BaseModel):
     id: str
     source: str
     target: str
-    sourceHandle: str | None = None
-    targetHandle: str | None = None
+    sourceHandle: str | None = None  # noqa: N815 - matches frontend edge JSON shape
+    targetHandle: str | None = None  # noqa: N815 - matches frontend edge JSON shape
 
 
 class GraphConfig(BaseModel):

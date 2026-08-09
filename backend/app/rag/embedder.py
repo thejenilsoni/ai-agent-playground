@@ -1,6 +1,9 @@
 """Embedding generation using litellm."""
 
+from typing import cast
+
 import litellm
+
 from app.config import settings
 
 
@@ -18,7 +21,7 @@ async def embed_text(text: str, model: str = "text-embedding-3-small") -> list[f
             input=[text],
             api_key=api_key,
         )
-        return response.data[0]["embedding"]
+        return cast(list[float], response.data[0]["embedding"])
     except Exception as e:
         raise ValueError(f"Embedding failed: {e}")
 
@@ -32,6 +35,6 @@ async def embed_texts(texts: list[str], model: str = "text-embedding-3-small") -
             input=texts,
             api_key=api_key,
         )
-        return [item["embedding"] for item in response.data]
+        return cast(list[list[float]], [item["embedding"] for item in response.data])
     except Exception as e:
         raise ValueError(f"Batch embedding failed: {e}")

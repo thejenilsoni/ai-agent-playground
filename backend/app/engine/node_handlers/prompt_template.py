@@ -21,8 +21,8 @@ async def handle_prompt_template(
 
     Returns the rendered template string.
     """
-    template = node_data.get("template", "{{input}}")
-    variables = node_data.get("variables", ["input"])
+    template: str = node_data.get("template", "{{input}}")
+    variables: list[str] = node_data.get("variables", ["input"])
 
     # Build the variable mapping
     var_values: dict[str, str] = {}

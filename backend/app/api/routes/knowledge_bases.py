@@ -115,9 +115,7 @@ async def upload_document(
 
 
 @router.delete("/{kb_id}/documents/{doc_id}", status_code=204)
-async def delete_document(
-    kb_id: str, doc_id: str, db: AsyncSession = Depends(get_db)
-) -> None:
+async def delete_document(kb_id: str, doc_id: str, db: AsyncSession = Depends(get_db)) -> None:
     """Delete a document from a knowledge base."""
     result = await db.execute(
         select(KBDocuments).where(KBDocuments.id == doc_id, KBDocuments.kb_id == kb_id)

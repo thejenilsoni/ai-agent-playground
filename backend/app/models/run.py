@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -25,7 +26,7 @@ class Run(Base):
     )  # pending, running, completed, failed, cancelled
     input_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     output_text: Mapped[str | None] = mapped_column(Text, nullable=True)
-    trace_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    trace_json: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
     llm_provider: Mapped[str | None] = mapped_column(String(100), nullable=True)
     llm_model: Mapped[str | None] = mapped_column(String(100), nullable=True)
     tokens_used: Mapped[int | None] = mapped_column(Integer, nullable=True)

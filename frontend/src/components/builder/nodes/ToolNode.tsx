@@ -10,7 +10,7 @@ export const ToolNode = memo(function ToolNode({ data, selected }: NodeProps) {
   const record = data as Record<string, unknown>;
   return (
     <Card className={`min-w-[200px] border-2 transition-colors ${selected ? "border-violet-500" : "border-border"}`}>
-      <Handle type="target" position={Position.Left} className="!bg-orange-500 !w-3 !h-3" />
+      <Handle type="target" position={Position.Left} id="input" className="!bg-orange-500 !w-3 !h-3" />
       <div className="p-3">
         <div className="flex items-center gap-2 mb-2">
           <div className="flex h-8 w-8 items-center justify-center rounded bg-orange-500/10">

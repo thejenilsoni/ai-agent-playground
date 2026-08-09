@@ -1,7 +1,5 @@
 """Provider routes - list available LLM providers and models."""
 
-from typing import Any
-
 import httpx
 from fastapi import APIRouter
 from pydantic import BaseModel

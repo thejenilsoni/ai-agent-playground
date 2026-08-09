@@ -344,7 +344,9 @@ async def execute_graph(
     return final_output
 
 
-def _prune_branch(node_id: str, outgoing: dict, pruned: set) -> None:
+def _prune_branch(
+    node_id: str, outgoing: dict[str, list[dict[str, Any]]], pruned: set[str]
+) -> None:
     """Recursively mark all downstream nodes as pruned."""
     if node_id in pruned:
         return

@@ -16,7 +16,7 @@ export const PromptTemplateNode = memo(function PromptTemplateNode({
         selected ? "border-violet-500" : "border-border"
       }`}
     >
-      <Handle type="target" position={Position.Left} className="!bg-blue-500 !w-3 !h-3" />
+      <Handle type="target" position={Position.Left} id="input" className="!bg-blue-500 !w-3 !h-3" />
       <div className="p-3">
         <div className="flex items-center gap-2 mb-2">
           <div className="flex h-8 w-8 items-center justify-center rounded bg-blue-500/10">
