@@ -29,7 +29,23 @@ class KnowledgeBase(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     # Relationships
-    documents = relationship("KBDocuments", back_populates="knowledge_base", cascade="all, delete-orphan")
+    #
+    # lazy="selectin": the default lazy-load strategy issues its SELECT the
+    # first time `.documents` is *accessed*, which under an AsyncSession must
+    # happen inside an awaited call - but KnowledgeBaseResponse (which always
+    # serializes `documents`) is built by Pydantic's synchronous
+    # from_attributes machinery, outside any await. That raised
+    # sqlalchemy.exc.MissingGreenlet ("greenlet_spawn has not been called")
+    # on every route returning a KnowledgeBaseResponse (create/list/get).
+    # selectin eager-loads the relationship as part of the original query
+    # instead, so it's already populated by the time the response model
+    # touches it.
+    documents = relationship(
+        "KBDocuments",
+        back_populates="knowledge_base",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+    )
 
 
 class KBDocuments(Base):
