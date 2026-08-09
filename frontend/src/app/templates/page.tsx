@@ -21,6 +21,8 @@ import {
   Sparkles,
   FileText,
   MessageSquare,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,6 +35,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Dialog,
@@ -109,6 +112,46 @@ const CATEGORIES = [
   { key: "custom", label: "Custom" },
 ];
 
+// Skeleton card matching the template card layout, shown while templates load
+function TemplateCardSkeleton() {
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <div className="flex items-start justify-between">
+          <Skeleton className="h-10 w-10 rounded-lg" />
+          <Skeleton className="h-5 w-16 rounded-full" />
+        </div>
+        <Skeleton className="mt-3 h-5 w-2/3" />
+        <div className="mt-2 space-y-1.5">
+          <Skeleton className="h-3.5 w-full" />
+          <Skeleton className="h-3.5 w-4/5" />
+        </div>
+      </CardHeader>
+      <CardContent className="pb-2">
+        <div className="flex flex-wrap gap-1">
+          <Skeleton className="h-4 w-12 rounded-full" />
+          <Skeleton className="h-4 w-14 rounded-full" />
+          <Skeleton className="h-4 w-10 rounded-full" />
+        </div>
+        <Skeleton className="mt-2 h-3 w-24" />
+      </CardContent>
+      <CardFooter>
+        <Skeleton className="h-8 w-full rounded-md" />
+      </CardFooter>
+    </Card>
+  );
+}
+
+function TemplateCardSkeletonGrid({ count }: { count: number }) {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {Array.from({ length: count }).map((_, i) => (
+        <TemplateCardSkeleton key={i} />
+      ))}
+    </div>
+  );
+}
+
 export default function TemplatesPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -131,7 +174,13 @@ export default function TemplatesPage() {
   const [publishCategory, setPublishCategory] = useState("custom");
 
   // Fetch saved templates from backend
-  const { data: savedTemplates = [] } = useQuery({
+  const {
+    data: savedTemplates = [],
+    isLoading: savedLoading,
+    isError: savedIsError,
+    error: savedError,
+    refetch: refetchSaved,
+  } = useQuery({
     queryKey: ["templates"],
     queryFn: () => templatesApi.list(),
   });
@@ -141,6 +190,18 @@ export default function TemplatesPage() {
     queryKey: ["agents"],
     queryFn: agentsApi.list,
   });
+
+  // Surface saved-template load failures; built-in templates load independently
+  // from static files, so this only affects the "Saved Templates" section.
+  useEffect(() => {
+    if (savedIsError) {
+      toast.error(
+        savedError instanceof Error
+          ? `Failed to load saved templates: ${savedError.message}`
+          : "Failed to load saved templates. Is the backend running?",
+      );
+    }
+  }, [savedIsError, savedError]);
 
   // Load built-in templates from public/
   useEffect(() => {
@@ -369,13 +430,16 @@ export default function TemplatesPage() {
       <ScrollArea className="flex-1">
         <div className="space-y-6 p-4">
           {/* Built-in Templates */}
-          {filteredBuiltins.length > 0 && (
+          {(builtinLoading || filteredBuiltins.length > 0) && (
             <section>
               <div className="flex items-center gap-2 mb-3">
                 <Sparkles className="h-4 w-4 text-amber-500" />
                 <h2 className="text-sm font-semibold">Built-in Templates</h2>
-                <Badge variant="secondary">{filteredBuiltins.length}</Badge>
+                {!builtinLoading && <Badge variant="secondary">{filteredBuiltins.length}</Badge>}
               </div>
+              {builtinLoading ? (
+                <TemplateCardSkeletonGrid count={3} />
+              ) : (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {filteredBuiltins.map((template) => {
                   const meta = getBuiltinMeta(template.slug);
@@ -434,17 +498,37 @@ export default function TemplatesPage() {
                   );
                 })}
               </div>
+              )}
             </section>
           )}
 
           {/* Saved Templates */}
-          {filteredSaved.length > 0 && (
+          {(savedLoading || savedIsError || filteredSaved.length > 0) && (
             <section>
               <div className="flex items-center gap-2 mb-3">
                 <Star className="h-4 w-4 text-violet-500" />
                 <h2 className="text-sm font-semibold">Saved Templates</h2>
-                <Badge variant="secondary">{filteredSaved.length}</Badge>
+                {!savedLoading && !savedIsError && (
+                  <Badge variant="secondary">{filteredSaved.length}</Badge>
+                )}
               </div>
+              {savedLoading ? (
+                <TemplateCardSkeletonGrid count={3} />
+              ) : savedIsError ? (
+                <div className="flex items-center justify-center gap-2 py-8 text-sm text-red-500">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span>Failed to load saved templates.</span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => refetchSaved()}
+                    className="gap-1"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    Retry
+                  </Button>
+                </div>
+              ) : (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {filteredSaved.map((template) => {
                   const nodeCount = (template.graph_json?.nodes as unknown[])?.length || 0;
@@ -506,18 +590,14 @@ export default function TemplatesPage() {
                   );
                 })}
               </div>
+              )}
             </section>
-          )}
-
-          {/* Loading state */}
-          {builtinLoading && (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-            </div>
           )}
 
           {/* Empty state */}
           {!builtinLoading &&
+            !savedLoading &&
+            !savedIsError &&
             filteredBuiltins.length === 0 &&
             filteredSaved.length === 0 && (
               <div className="flex items-center justify-center py-12 text-center">
