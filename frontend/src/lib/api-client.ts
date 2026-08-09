@@ -1,12 +1,12 @@
 /** Typed API client for the AI Agent Playground backend */
 
 import type { Agent, AgentCreate, AgentUpdate } from "@/types/agent";
-import type { Run } from "@/types/run";
+import type { Run, RunCreate } from "@/types/run";
 import type { ProviderInfo, Template, KnowledgeBase, ValidateKeyRequest, ValidateKeyResponse } from "@/types/api";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
-class ApiError extends Error {
+export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
@@ -76,6 +76,12 @@ export const runsApi = {
   },
 
   get: (id: string) => request<Run>(`/api/runs/${id}`),
+
+  create: (data: RunCreate) =>
+    request<Run>("/api/runs", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
 
   getTrace: (id: string) => request<Record<string, unknown>[]>(`/api/runs/${id}/trace`),
 };

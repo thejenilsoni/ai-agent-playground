@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Play, Square, Loader2 } from "lucide-react";
+import { Play, Square, Loader2, AlertCircle, RefreshCw } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,10 +30,26 @@ export default function ComparePage() {
   const [isRunning, setIsRunning] = useState(false);
   const { apiKeys } = useAgentStore();
 
-  const { data: agents = [] } = useQuery({
+  const {
+    data: agents = [],
+    isLoading: agentsLoading,
+    isError: agentsIsError,
+    error: agentsError,
+    refetch: refetchAgents,
+  } = useQuery({
     queryKey: ["agents"],
     queryFn: agentsApi.list,
   });
+
+  useEffect(() => {
+    if (agentsIsError) {
+      toast.error(
+        agentsError instanceof Error
+          ? `Failed to load agents: ${agentsError.message}`
+          : "Failed to load agents. Is the backend running?",
+      );
+    }
+  }, [agentsIsError, agentsError]);
 
   const [selectedAgentIds, setSelectedAgentIds] = useState<string[]>([]);
 
@@ -55,18 +72,11 @@ export default function ComparePage() {
     const promises = selectedAgentIds.map(async (agentId) => {
       const agent = agents.find((a) => a.id === agentId);
       try {
-        const run = await fetch(
-          `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/api/runs`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              agent_id: agentId,
-              input_text: input,
-              api_keys: apiKeys,
-            }),
-          },
-        ).then((r) => r.json());
+        const run = await runsApi.create({
+          agent_id: agentId,
+          input_text: input,
+          api_keys: apiKeys,
+        });
 
         return {
           agentId,
@@ -91,6 +101,13 @@ export default function ComparePage() {
     const allResults = await Promise.all(promises);
     setResults(allResults);
     setIsRunning(false);
+
+    const failedCount = allResults.filter((r) => r.error).length;
+    if (failedCount === allResults.length) {
+      toast.error("All agents failed to run. Is the backend running?");
+    } else if (failedCount > 0) {
+      toast.error(`${failedCount} of ${allResults.length} agent(s) failed to run`);
+    }
   }, [input, selectedAgentIds, agents, apiKeys]);
 
   return (
@@ -105,24 +122,41 @@ export default function ComparePage() {
 
       {/* Agent Selection */}
       <div className="border-b px-4 py-3">
-        <div className="flex flex-wrap gap-2">
-          {agents.map((agent) => (
-            <Button
-              key={agent.id}
-              variant={selectedAgentIds.includes(agent.id) ? "default" : "outline"}
-              size="sm"
-              onClick={() => toggleAgent(agent.id)}
-              disabled={!selectedAgentIds.includes(agent.id) && selectedAgentIds.length >= 4}
-            >
-              {agent.name}
+        {agentsLoading ? (
+          <div className="flex flex-wrap gap-2">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-8 w-24 rounded-md" />
+            ))}
+          </div>
+        ) : agentsIsError ? (
+          <div className="flex items-center gap-2 text-sm text-red-500">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>Failed to load agents.</span>
+            <Button variant="outline" size="sm" onClick={() => refetchAgents()} className="gap-1">
+              <RefreshCw className="h-3 w-3" />
+              Retry
             </Button>
-          ))}
-          {agents.length === 0 && (
-            <p className="text-sm text-muted-foreground">
-              No agents found. Create some in the Builder first.
-            </p>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {agents.map((agent) => (
+              <Button
+                key={agent.id}
+                variant={selectedAgentIds.includes(agent.id) ? "default" : "outline"}
+                size="sm"
+                onClick={() => toggleAgent(agent.id)}
+                disabled={!selectedAgentIds.includes(agent.id) && selectedAgentIds.length >= 4}
+              >
+                {agent.name}
+              </Button>
+            ))}
+            {agents.length === 0 && (
+              <p className="text-sm text-muted-foreground">
+                No agents found. Create some in the Builder first.
+              </p>
+            )}
+          </div>
+        )}
         <Badge variant="secondary" className="mt-2">
           {selectedAgentIds.length}/4 selected
         </Badge>
