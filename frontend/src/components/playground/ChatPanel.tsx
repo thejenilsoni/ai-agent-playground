@@ -2,14 +2,16 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Send, Square, Loader2 } from "lucide-react";
+import { Send, Square, Loader2, AlertCircle, RefreshCw } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import { agentsApi } from "@/lib/api-client";
 import { useAgentRun } from "@/hooks/useAgentRun";
 import { useAgentStore } from "@/stores/agent-store";
@@ -17,6 +19,7 @@ import { useAgentStore } from "@/stores/agent-store";
 interface ChatMessage {
   role: "user" | "assistant";
   content: string;
+  isError?: boolean;
 }
 
 export function ChatPanel() {
@@ -25,13 +28,30 @@ export function ChatPanel() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const { selectedAgent, setSelectedAgent } = useAgentStore();
-  const { startRun, cancelRun, isRunning, streamingOutput } = useAgentRun();
+  const { startRun, cancelRun, isRunning, streamingOutput, error: runError } = useAgentRun();
 
   // Fetch agents for selector
-  const { data: agents = [] } = useQuery({
+  const {
+    data: agents = [],
+    isLoading: agentsLoading,
+    isError: agentsIsError,
+    error: agentsError,
+    refetch: refetchAgents,
+  } = useQuery({
     queryKey: ["agents"],
     queryFn: agentsApi.list,
   });
+
+  // Surface agent list load failures
+  useEffect(() => {
+    if (agentsIsError) {
+      toast.error(
+        agentsError instanceof Error
+          ? `Failed to load agents: ${agentsError.message}`
+          : "Failed to load agents. Is the backend running?",
+      );
+    }
+  }, [agentsIsError, agentsError]);
 
   // Auto-select first agent
   useEffect(() => {
@@ -39,6 +59,19 @@ export function ChatPanel() {
       setSelectedAgent(agents[0]);
     }
   }, [agents, selectedAgent, setSelectedAgent]);
+
+  // Turn a failed run into a visible chat message instead of a stuck spinner
+  useEffect(() => {
+    if (!runError) return;
+    setMessages((prev) => {
+      if (prev.length === 0) return prev;
+      const last = prev[prev.length - 1];
+      if (last.role === "assistant" && !last.content) {
+        return [...prev.slice(0, -1), { role: "assistant", content: runError, isError: true }];
+      }
+      return prev;
+    });
+  }, [runError]);
 
   // Auto-scroll to bottom
   useEffect(() => {
@@ -77,22 +110,37 @@ export function ChatPanel() {
     <div className="flex h-full flex-col">
       {/* Agent Selector */}
       <div className="flex items-center gap-2 border-b px-4 py-2">
-        <span className="text-sm text-muted-foreground">Agent:</span>
-        <select
-          className="flex-1 rounded-md border bg-background px-3 py-1.5 text-sm"
-          value={selectedAgent?.id || ""}
-          onChange={(e) => {
-            const agent = agents.find((a) => a.id === e.target.value);
-            setSelectedAgent(agent || null);
-          }}
-        >
-          <option value="">Select an agent...</option>
-          {agents.map((agent) => (
-            <option key={agent.id} value={agent.id}>
-              {agent.name}
+        <span className="text-sm text-muted-foreground shrink-0">Agent:</span>
+        {agentsLoading ? (
+          <Skeleton className="h-8 flex-1" />
+        ) : agentsIsError ? (
+          <div className="flex flex-1 items-center gap-2 text-sm text-red-500">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>Failed to load agents.</span>
+            <Button variant="outline" size="sm" onClick={() => refetchAgents()} className="gap-1">
+              <RefreshCw className="h-3 w-3" />
+              Retry
+            </Button>
+          </div>
+        ) : (
+          <select
+            className="flex-1 rounded-md border bg-background px-3 py-1.5 text-sm"
+            value={selectedAgent?.id || ""}
+            onChange={(e) => {
+              const agent = agents.find((a) => a.id === e.target.value);
+              setSelectedAgent(agent || null);
+            }}
+          >
+            <option value="">
+              {agents.length === 0 ? "No agents found - create one in the Builder" : "Select an agent..."}
             </option>
-          ))}
-        </select>
+            {agents.map((agent) => (
+              <option key={agent.id} value={agent.id}>
+                {agent.name}
+              </option>
+            ))}
+          </select>
+        )}
         {selectedAgent && (
           <Badge variant="outline">{selectedAgent.agent_type}</Badge>
         )}
@@ -120,7 +168,9 @@ export function ChatPanel() {
                 className={`max-w-[80%] ${
                   msg.role === "user"
                     ? "bg-violet-500 text-white"
-                    : "bg-muted"
+                    : msg.isError
+                      ? "border-red-500/50 bg-red-500/10"
+                      : "bg-muted"
                 }`}
               >
                 <CardContent className="p-3">
@@ -128,6 +178,11 @@ export function ChatPanel() {
                     <div className="flex items-center gap-2">
                       <Loader2 className="h-4 w-4 animate-spin" />
                       <span className="text-sm">Thinking...</span>
+                    </div>
+                  ) : msg.isError ? (
+                    <div className="flex items-start gap-2 text-sm text-red-500">
+                      <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                      <span>{msg.content}</span>
                     </div>
                   ) : (
                     <div className="prose prose-sm dark:prose-invert max-w-none">

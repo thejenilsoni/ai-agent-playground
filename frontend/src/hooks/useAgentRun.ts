@@ -1,12 +1,14 @@
 /** Hook for managing agent run lifecycle with WebSocket streaming */
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { WebSocketClient } from "@/lib/ws-client";
 import { useAgentStore } from "@/stores/agent-store";
 import type { StreamEvent } from "@/types/run";
 
 export function useAgentRun() {
   const wsRef = useRef<WebSocketClient | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const {
     isRunning,
     streamingOutput,
@@ -25,6 +27,7 @@ export function useAgentRun() {
   const startRun = useCallback(
     async (agentId: string, input: string) => {
       clearRunState();
+      setError(null);
       setIsRunning(true);
       setStreamingOutput("");
 
@@ -100,6 +103,8 @@ export function useAgentRun() {
               status: "error",
               error: event.message,
             });
+            setError(event.message);
+            toast.error(`Agent run failed: ${event.message}`);
             break;
 
           case "run_complete":
@@ -110,6 +115,8 @@ export function useAgentRun() {
       });
 
       ws.onError(() => {
+        setError((prev) => prev ?? "Lost connection to the server.");
+        toast.error("Lost connection to the server while running the agent.");
         setIsRunning(false);
         setActiveNodeId(null);
       });
@@ -122,8 +129,12 @@ export function useAgentRun() {
       try {
         await ws.connect();
         ws.startRun(agentId, input, apiKeys);
-      } catch (error) {
-        console.error("Failed to connect WebSocket:", error);
+      } catch (connectError) {
+        console.error("Failed to connect WebSocket:", connectError);
+        const message =
+          "Could not connect to the agent backend. Is the server running?";
+        setError(message);
+        toast.error(message);
         setIsRunning(false);
       }
     },
@@ -161,5 +172,6 @@ export function useAgentRun() {
     streamingOutput,
     trace,
     currentRunId,
+    error,
   };
 }
