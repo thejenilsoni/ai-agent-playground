@@ -52,3 +52,6 @@ coverage/
 *.bak
 *.tmp
 .cache/
+
+# Agent tooling scratch state
+.claude/
