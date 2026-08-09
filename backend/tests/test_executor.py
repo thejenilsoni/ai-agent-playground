@@ -88,12 +88,15 @@ class TestConditionBranching:
 async def test_cyclic_graph_terminates_instead_of_hanging():
     """A cycle (a -> b -> a) must not cause execute_graph to hang forever.
 
-    The executor now runs an upfront cycle check over the whole graph before
-    executing anything. A cyclic graph is rejected immediately with a clear
-    error and no nodes run at all - final_output stays empty because nothing
-    ever executes. This test's main assertion is still that the call returns
-    promptly rather than looping forever, but now via fast, deliberate
-    rejection instead of silent partial execution.
+    The executor runs an upfront cycle check over the whole graph before
+    executing anything. A cyclic graph is rejected immediately by raising
+    ValueError - callers (the websocket handler, the REST run endpoint)
+    already have a try/except around execute_graph that turns any raised
+    exception into a status="failed" run with the error message persisted,
+    so raising (rather than returning "" and relying on a best-effort
+    streaming-only notification that's a no-op when ws=None) is what makes
+    a cyclic graph actually surface as a failure through both the REST and
+    websocket paths, not just a silently "completed" run with empty output.
     """
     graph = {
         "nodes": [
@@ -105,10 +108,10 @@ async def test_cyclic_graph_terminates_instead_of_hanging():
             {"source": "b", "target": "a"},
         ],
     }
-    result = await asyncio.wait_for(
-        execute_graph(graph=graph, input_text="start", agent_id="agent-cycle"), timeout=5
-    )
-    assert result == ""
+    with pytest.raises(ValueError, match="cycle"):
+        await asyncio.wait_for(
+            execute_graph(graph=graph, input_text="start", agent_id="agent-cycle"), timeout=5
+        )
 
 
 async def test_self_loop_node_terminates_instead_of_hanging():
@@ -119,12 +122,10 @@ async def test_self_loop_node_terminates_instead_of_hanging():
         ],
         "edges": [{"source": "a", "target": "a"}],
     }
-    result = await asyncio.wait_for(
-        execute_graph(graph=graph, input_text="loopy", agent_id="agent-self-loop"), timeout=5
-    )
-    # The graph is rejected before execution starts, so the node never runs
-    # and there is no output.
-    assert result == ""
+    with pytest.raises(ValueError, match="cycle"):
+        await asyncio.wait_for(
+            execute_graph(graph=graph, input_text="loopy", agent_id="agent-self-loop"), timeout=5
+        )
 
 
 async def test_diamond_graph_executes_correctly_without_false_positive_cycle():

@@ -172,6 +172,33 @@ async def test_create_run_node_level_error_does_not_500(client):
     assert "Unknown tool" in trace[0]["error"]
 
 
+async def test_create_run_cyclic_graph_persists_as_failed(client):
+    """A cyclic graph must persist as status="failed" with a clear error message,
+    not silently as "completed" with empty output - the executor's upfront cycle
+    check raises rather than relying on a streaming-only notification that's a
+    no-op for this non-streaming REST endpoint (ws=None)."""
+    graph = {
+        "nodes": [
+            {"id": "a", "type": "prompt_template", "data": {"template": "{{input}}"}},
+            {"id": "b", "type": "prompt_template", "data": {"template": "{{input}}"}},
+        ],
+        "edges": [
+            {"id": "e1", "source": "a", "target": "b"},
+            {"id": "e2", "source": "b", "target": "a"},
+        ],
+    }
+    agent = await _create_agent(client, graph)
+    resp = await client.post(
+        "/api/runs",
+        json={"agent_id": agent["id"], "input_text": "hi"},
+    )
+    assert resp.status_code == 201, resp.text
+    run = resp.json()
+    assert run["status"] == "failed"
+    assert run["output_text"] == ""
+    assert "cycle" in run["error_message"].lower()
+
+
 async def test_list_runs_without_filter_returns_all(client):
     agent_a = await _create_agent(client, _simple_graph())
     agent_b = await _create_agent(client, _simple_graph())

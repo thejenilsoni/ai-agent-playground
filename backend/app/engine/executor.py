@@ -15,15 +15,12 @@ from app.engine.node_handlers import get_handler
 from app.engine.streaming import streaming_manager
 from app.models.agent import Agent
 
-
 # Default per-node execution timeout, in seconds. Individual nodes can
 # override this via node_data["timeout_seconds"].
 DEFAULT_NODE_TIMEOUT_SECONDS = 60
 
 
-def _find_cycle(
-    node_ids: list[str], outgoing: dict[str, list[dict[str, Any]]]
-) -> list[str] | None:
+def _find_cycle(node_ids: list[str], outgoing: dict[str, list[dict[str, Any]]]) -> list[str] | None:
     """Detect a cycle in the graph via DFS with white/gray/black coloring.
 
     Returns the list of node ids that form a cycle (in order, first==last
@@ -164,11 +161,8 @@ async def execute_graph(
     # definition, not something we should silently truncate around.
     cycle = _find_cycle(list(node_map.keys()), outgoing)
     if cycle is not None:
-        error_msg = (
-            "Graph contains a cycle involving node(s): " + " -> ".join(cycle)
-        )
-        await streaming_manager.send_error(ws, None, error_msg)
-        return ""
+        error_msg = "Graph contains a cycle involving node(s): " + " -> ".join(cycle)
+        raise ValueError(error_msg)
 
     # Track which nodes have been completed
     completed: set[str] = set()
@@ -204,8 +198,7 @@ async def execute_graph(
                 "- this should not happen for an acyclic graph and likely "
                 "indicates an executor bug"
             )
-            await streaming_manager.send_error(ws, None, error_msg)
-            break
+            raise RuntimeError(error_msg)
 
         node_id = ready_queue.pop(0)
 
@@ -283,7 +276,9 @@ async def execute_graph(
             context.add_trace(trace_step)
 
             # Send completion event
-            await streaming_manager.send_node_complete(ws, node_id, str(output)[:500] if output else "")
+            await streaming_manager.send_node_complete(
+                ws, node_id, str(output)[:500] if output else ""
+            )
 
             # Track final output (from output nodes or last node)
             if node_type == "output" or not outgoing[node_id]:
@@ -304,7 +299,8 @@ async def execute_graph(
                 if target_id not in completed and target_id not in pruned:
                     # Check if all required inputs are ready
                     all_inputs_ready = all(
-                        e["source"] in completed for e in incoming[target_id]
+                        e["source"] in completed
+                        for e in incoming[target_id]
                         if e["source"] not in pruned
                     )
                     if all_inputs_ready and target_id not in ready_queue:
