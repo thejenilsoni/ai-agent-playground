@@ -9,6 +9,8 @@ import hashlib
 
 import numpy as np
 import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 EMBED_DIM = 64
 
@@ -54,3 +56,70 @@ def fake_aembedding(monkeypatch):
 
     monkeypatch.setattr(litellm, "aembedding", _fake)
     return _fake
+
+
+# ---------------------------------------------------------------------------
+# API-level fixtures: a fresh temp-file SQLite DB per test, wired into the
+# FastAPI app via the `get_db` dependency override, plus an async HTTP client
+# talking to the app in-process (ASGITransport - no real network, and the
+# app's lifespan is never triggered so the real `backend/data/playground.db`
+# is never touched).
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+async def db_engine(tmp_path):
+    """A fresh SQLite (aiosqlite) engine backed by a temp file, tables created."""
+    # Import all model modules so their tables are registered on Base.metadata
+    # before create_all runs (models only register themselves as a side
+    # effect of being imported).
+    import app.models.agent  # noqa: F401
+    import app.models.knowledge_base  # noqa: F401
+    import app.models.run  # noqa: F401
+    import app.models.template  # noqa: F401
+    from app.database import Base
+
+    db_path = tmp_path / "test.db"
+    engine = create_async_engine(
+        f"sqlite+aiosqlite:///{db_path}",
+        connect_args={"check_same_thread": False},
+    )
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    yield engine
+
+    await engine.dispose()
+
+
+@pytest.fixture
+async def client(db_engine, tmp_path, monkeypatch):
+    """An httpx.AsyncClient wired to the FastAPI app with an isolated test DB.
+
+    Overrides the `get_db` dependency so every route uses `db_engine` instead
+    of the real database, and points `settings.upload_dir` at a temp
+    directory so knowledge-base document uploads don't write into the repo.
+    """
+    from app.config import settings
+    from app.database import get_db
+    from app.main import app
+
+    session_factory = async_sessionmaker(db_engine, expire_on_commit=False)
+
+    async def _get_test_db():
+        async with session_factory() as session:
+            try:
+                yield session
+                await session.commit()
+            except Exception:
+                await session.rollback()
+                raise
+
+    app.dependency_overrides[get_db] = _get_test_db
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path / "uploads"))
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as ac:
+        yield ac
+
+    app.dependency_overrides.pop(get_db, None)
