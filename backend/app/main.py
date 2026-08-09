@@ -98,10 +98,11 @@ async def websocket_run_stream(websocket: WebSocket) -> None:
                         input_text=input_text,
                     )
                     session.add(run)
-                    await session.flush()
+                    await session.commit()
 
                 # Execute the graph with streaming
                 start_time = time.time()
+                trace_steps: list[dict[str, Any]] = []
                 try:
                     output = await execute_graph(
                         graph=agent.graph_json,
@@ -109,6 +110,8 @@ async def websocket_run_stream(websocket: WebSocket) -> None:
                         agent_id=agent_id,
                         api_keys=api_keys,
                         ws=websocket,
+                        trace_out=trace_steps,
+                        run_id=run_id,
                     )
                     status = "completed"
                     error_msg = None
@@ -131,9 +134,10 @@ async def websocket_run_stream(websocket: WebSocket) -> None:
                     if run:
                         run.status = status
                         run.output_text = output
+                        run.trace_json = trace_steps
                         run.latency_ms = latency_ms
                         run.error_message = error_msg
-                        await session.flush()
+                        await session.commit()
 
             elif msg_type == "cancel_run":
                 # Cancel is handled by context.cancelled flag in executor
