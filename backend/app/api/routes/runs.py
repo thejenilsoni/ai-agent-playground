@@ -1,10 +1,8 @@
 """Run routes (REST + WebSocket endpoints)."""
 
-import asyncio
-import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,8 +25,8 @@ async def get_run(run_id: str, db: AsyncSession = Depends(get_db)) -> Run:
     return run
 
 
-@router.get("/{run_id}/trace", response_model=list[dict])
-async def get_run_trace(run_id: str, db: AsyncSession = Depends(get_db)) -> list[dict]:
+@router.get("/{run_id}/trace", response_model=list[dict[str, Any]])
+async def get_run_trace(run_id: str, db: AsyncSession = Depends(get_db)) -> list[dict[str, Any]]:
     """Get detailed step-by-step trace for a run."""
     result = await db.execute(select(Run).where(Run.id == run_id))
     run = result.scalar_one_or_none()
@@ -62,6 +60,7 @@ async def create_run(run_data: RunCreate, db: AsyncSession = Depends(get_db)) ->
 
     # Execute the agent
     import time
+
     start_time = time.time()
 
     trace_steps: list[dict[str, Any]] = []

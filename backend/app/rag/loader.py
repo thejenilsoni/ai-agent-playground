@@ -1,7 +1,5 @@
 """Document loaders for different file types."""
 
-from typing import Any
-
 
 async def load_document(file_path: str, file_type: str) -> str:
     """Load text content from a document file.

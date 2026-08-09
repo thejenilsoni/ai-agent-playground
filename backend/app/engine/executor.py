@@ -15,7 +15,6 @@ from app.engine.node_handlers import get_handler
 from app.engine.streaming import streaming_manager
 from app.models.agent import Agent
 
-
 # Maximum iterations per node to prevent infinite loops
 MAX_ITERATIONS = 10
 
@@ -230,7 +229,9 @@ async def execute_graph(
             context.add_trace(trace_step)
 
             # Send completion event
-            await streaming_manager.send_node_complete(ws, node_id, str(output)[:500] if output else "")
+            await streaming_manager.send_node_complete(
+                ws, node_id, str(output)[:500] if output else ""
+            )
 
             # Track final output (from output nodes or last node)
             if node_type == "output" or not outgoing[node_id]:
@@ -251,7 +252,8 @@ async def execute_graph(
                 if target_id not in completed and target_id not in pruned:
                     # Check if all required inputs are ready
                     all_inputs_ready = all(
-                        e["source"] in completed for e in incoming[target_id]
+                        e["source"] in completed
+                        for e in incoming[target_id]
                         if e["source"] not in pruned
                     )
                     if all_inputs_ready and target_id not in ready_queue:
@@ -291,7 +293,9 @@ async def execute_graph(
     return final_output
 
 
-def _prune_branch(node_id: str, outgoing: dict, pruned: set) -> None:
+def _prune_branch(
+    node_id: str, outgoing: dict[str, list[dict[str, Any]]], pruned: set[str]
+) -> None:
     """Recursively mark all downstream nodes as pruned."""
     if node_id in pruned:
         return

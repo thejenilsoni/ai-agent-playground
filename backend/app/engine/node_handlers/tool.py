@@ -36,7 +36,9 @@ async def handle_tool(
 
     # Send tool call event
     if context.ws:
-        await streaming_manager.send_tool_call(context.ws, node_id, tool_name, {"input": str(tool_input), **config})
+        await streaming_manager.send_tool_call(
+            context.ws, node_id, tool_name, {"input": str(tool_input), **config}
+        )
 
     # Execute the tool
     result = await tool_fn(str(tool_input), config)

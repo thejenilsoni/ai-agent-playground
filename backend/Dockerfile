@@ -3,7 +3,7 @@ FROM python:3.11-slim AS deps
 
 WORKDIR /app
 
-COPY pyproject.toml .
+COPY pyproject.toml README.md ./
 RUN pip install --no-cache-dir .
 
 # ── Stage 2: Production ──

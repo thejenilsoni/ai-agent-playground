@@ -38,6 +38,10 @@ jobs:
         working-directory: backend
         run: mypy app/ --no-error-summary
 
+      - name: Pytest
+        working-directory: backend
+        run: pytest
+
   # ── Frontend: Lint + Type-check + Build ──
   frontend-lint:
     name: "Frontend: Lint & Build"
@@ -66,6 +70,10 @@ jobs:
       - name: Build
         working-directory: frontend
         run: npm run build
+
+      - name: Vitest
+        working-directory: frontend
+        run: npm run test
 
   # ── Docker Compose build check ──
   docker-build:

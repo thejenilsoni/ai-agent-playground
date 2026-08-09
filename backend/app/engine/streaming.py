@@ -39,33 +39,17 @@ class StreamingManager:
             {"type": "tool_call", "node_id": node_id, "tool": tool, "args": args},
         )
 
-    async def send_tool_result(
-        self, ws: WebSocket | None, node_id: str, result: Any
-    ) -> None:
-        await self.send_event(
-            ws, {"type": "tool_result", "node_id": node_id, "result": result}
-        )
+    async def send_tool_result(self, ws: WebSocket | None, node_id: str, result: Any) -> None:
+        await self.send_event(ws, {"type": "tool_result", "node_id": node_id, "result": result})
 
-    async def send_node_complete(
-        self, ws: WebSocket | None, node_id: str, output: Any
-    ) -> None:
-        await self.send_event(
-            ws, {"type": "node_complete", "node_id": node_id, "output": output}
-        )
+    async def send_node_complete(self, ws: WebSocket | None, node_id: str, output: Any) -> None:
+        await self.send_event(ws, {"type": "node_complete", "node_id": node_id, "output": output})
 
-    async def send_condition(
-        self, ws: WebSocket | None, node_id: str, branch: str
-    ) -> None:
-        await self.send_event(
-            ws, {"type": "condition", "node_id": node_id, "branch": branch}
-        )
+    async def send_condition(self, ws: WebSocket | None, node_id: str, branch: str) -> None:
+        await self.send_event(ws, {"type": "condition", "node_id": node_id, "branch": branch})
 
-    async def send_error(
-        self, ws: WebSocket | None, node_id: str | None, message: str
-    ) -> None:
-        await self.send_event(
-            ws, {"type": "error", "node_id": node_id, "message": message}
-        )
+    async def send_error(self, ws: WebSocket | None, node_id: str | None, message: str) -> None:
+        await self.send_event(ws, {"type": "error", "node_id": node_id, "message": message})
 
     async def send_run_complete(
         self,

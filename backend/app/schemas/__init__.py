@@ -4,13 +4,13 @@ from app.schemas.agent import (
     AgentCreate,
     AgentResponse,
     AgentUpdate,
-    NodeConfig,
     EdgeConfig,
+    NodeConfig,
 )
 from app.schemas.knowledge_base import (
+    KBDocumentsResponse,
     KnowledgeBaseCreate,
     KnowledgeBaseResponse,
-    KBDocumentsResponse,
 )
 from app.schemas.run import RunCompareRequest, RunCreate, RunResponse, TraceStep
 from app.schemas.template import TemplateCreate, TemplateResponse

@@ -69,8 +69,7 @@ async def _run_parallel(agent_ids: list[str], input_text: str, context: Executio
     from app.engine.executor import execute_agent
 
     tasks = [
-        execute_agent(agent_id, input_text, context.api_keys, context.ws)
-        for agent_id in agent_ids
+        execute_agent(agent_id, input_text, context.api_keys, context.ws) for agent_id in agent_ids
     ]
 
     results = await asyncio.gather(*tasks, return_exceptions=True)
@@ -94,13 +93,14 @@ async def _run_delegate(agent_ids: list[str], input_text: str, context: Executio
     llm = context.llm_provider or LLMProvider(api_keys=context.api_keys)
 
     # Build a prompt asking the LLM to choose an agent
-    agent_list = "\n".join(f"{i+1}. Agent {agent_id[:8]}" for i, agent_id in enumerate(agent_ids))
+    agent_list = "\n".join(f"{i + 1}. Agent {agent_id[:8]}" for i, agent_id in enumerate(agent_ids))
 
     messages = [
         Message(
             role="system",
             content=f"You are a task router. Given the following agents:\n{agent_list}\n\n"
-            f"Choose the best agent for the task. Respond ONLY with the number (1-{len(agent_ids)}).",
+            f"Choose the best agent for the task. "
+            f"Respond ONLY with the number (1-{len(agent_ids)}).",
         ),
         Message(role="user", content=input_text),
     ]

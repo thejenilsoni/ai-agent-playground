@@ -6,7 +6,20 @@ import { WebSocketClient } from "@/lib/ws-client";
 import { useAgentStore } from "@/stores/agent-store";
 import type { StreamEvent } from "@/types/run";
 
-export function useAgentRun() {
+interface UseAgentRunOptions {
+  /** Called once, from inside the WebSocket event handler, when a run fails. */
+  onRunError?: (message: string) => void;
+  /** Called once, from inside the WebSocket event handler, when a run completes successfully. */
+  onRunComplete?: (output: string) => void;
+}
+
+export function useAgentRun(options: UseAgentRunOptions = {}) {
+  const { onRunError, onRunComplete } = options;
+  const optionsRef = useRef({ onRunError, onRunComplete });
+  useEffect(() => {
+    optionsRef.current = { onRunError, onRunComplete };
+  }, [onRunError, onRunComplete]);
+
   const wsRef = useRef<WebSocketClient | null>(null);
   const [error, setError] = useState<string | null>(null);
   const {
@@ -105,20 +118,24 @@ export function useAgentRun() {
             });
             setError(event.message);
             toast.error(`Agent run failed: ${event.message}`);
+            optionsRef.current.onRunError?.(event.message);
             break;
 
           case "run_complete":
             setIsRunning(false);
             setActiveNodeId(null);
+            optionsRef.current.onRunComplete?.(useAgentStore.getState().streamingOutput);
             break;
         }
       });
 
       ws.onError(() => {
-        setError((prev) => prev ?? "Lost connection to the server.");
+        const message = "Lost connection to the server.";
+        setError((prev) => prev ?? message);
         toast.error("Lost connection to the server while running the agent.");
         setIsRunning(false);
         setActiveNodeId(null);
+        optionsRef.current.onRunError?.(message);
       });
 
       ws.onClose(() => {
@@ -136,6 +153,7 @@ export function useAgentRun() {
         setError(message);
         toast.error(message);
         setIsRunning(false);
+        optionsRef.current.onRunError?.(message);
       }
     },
     [

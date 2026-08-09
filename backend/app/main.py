@@ -32,7 +32,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
 app = FastAPI(
     title="AI Agent Playground",
-    description="Backend API for the AI Agent Playground - build, test, and compare AI agents visually",
+    description="Backend API for the AI Agent Playground - build, test, and compare AI agents "
+    "visually",
     version="0.1.0",
     lifespan=lifespan,
 )
@@ -78,9 +79,7 @@ async def websocket_run_stream(websocket: WebSocket) -> None:
 
                 # Load agent
                 async with async_session_factory() as session:
-                    result = await session.execute(
-                        select(Agent).where(Agent.id == agent_id)
-                    )
+                    result = await session.execute(select(Agent).where(Agent.id == agent_id))
                     agent = result.scalar_one_or_none()
 
                     if not agent:
@@ -127,16 +126,14 @@ async def websocket_run_stream(websocket: WebSocket) -> None:
 
                 # Update run record
                 async with async_session_factory() as session:
-                    result = await session.execute(
-                        select(Run).where(Run.id == run_id)
-                    )
-                    run = result.scalar_one_or_none()
-                    if run:
-                        run.status = status
-                        run.output_text = output
-                        run.trace_json = trace_steps
-                        run.latency_ms = latency_ms
-                        run.error_message = error_msg
+                    run_result = await session.execute(select(Run).where(Run.id == run_id))
+                    run_record = run_result.scalar_one_or_none()
+                    if run_record:
+                        run_record.status = status
+                        run_record.output_text = output
+                        run_record.trace_json = trace_steps
+                        run_record.latency_ms = latency_ms
+                        run_record.error_message = error_msg
                         await session.commit()
 
             elif msg_type == "cancel_run":
@@ -148,8 +145,6 @@ async def websocket_run_stream(websocket: WebSocket) -> None:
         pass
     except Exception as e:
         try:
-            await websocket.send_json(
-                {"type": "error", "node_id": None, "message": str(e)}
-            )
+            await websocket.send_json({"type": "error", "node_id": None, "message": str(e)})
         except Exception:
             pass

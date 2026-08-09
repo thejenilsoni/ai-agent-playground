@@ -28,7 +28,27 @@ export function ChatPanel() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const { selectedAgent, setSelectedAgent } = useAgentStore();
-  const { startRun, cancelRun, isRunning, streamingOutput, error: runError } = useAgentRun();
+  const { startRun, cancelRun, isRunning, streamingOutput } = useAgentRun({
+    // Commit the run's outcome into the visible chat log from inside the
+    // WebSocket event handler (not synchronously inside an effect), so it
+    // runs once per run completion rather than on every state sync.
+    onRunError: (message) => {
+      setMessages((prev) => {
+        if (prev.length === 0) return prev;
+        const last = prev[prev.length - 1];
+        if (last.role === "assistant" && !last.content) {
+          return [...prev.slice(0, -1), { role: "assistant", content: message, isError: true }];
+        }
+        return prev;
+      });
+    },
+    onRunComplete: (output) => {
+      setMessages((prev) => [
+        ...prev.slice(0, -1), // Remove the "thinking" message
+        { role: "assistant", content: output },
+      ]);
+    },
+  });
 
   // Fetch agents for selector
   const {
@@ -60,33 +80,10 @@ export function ChatPanel() {
     }
   }, [agents, selectedAgent, setSelectedAgent]);
 
-  // Turn a failed run into a visible chat message instead of a stuck spinner
-  useEffect(() => {
-    if (!runError) return;
-    setMessages((prev) => {
-      if (prev.length === 0) return prev;
-      const last = prev[prev.length - 1];
-      if (last.role === "assistant" && !last.content) {
-        return [...prev.slice(0, -1), { role: "assistant", content: runError, isError: true }];
-      }
-      return prev;
-    });
-  }, [runError]);
-
   // Auto-scroll to bottom
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, streamingOutput]);
-
-  // Add streaming output as assistant message
-  useEffect(() => {
-    if (streamingOutput && !isRunning) {
-      setMessages((prev) => [
-        ...prev.slice(0, -1), // Remove the "thinking" message
-        { role: "assistant", content: streamingOutput },
-      ]);
-    }
-  }, [streamingOutput, isRunning]);
 
   const handleSend = async () => {
     if (!input.trim() || !selectedAgent || isRunning) return;

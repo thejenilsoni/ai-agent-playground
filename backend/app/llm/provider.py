@@ -65,7 +65,7 @@ _RETRYABLE_LITELLM_EXCEPTIONS = (
 _NON_RETRYABLE_LITELLM_EXCEPTIONS = (
     litellm.exceptions.AuthenticationError,
     litellm.exceptions.PermissionDeniedError,
-    litellm.exceptions.BadRequestError,  # also covers ContentPolicyViolationError, ContextWindowExceededError, etc.
+    litellm.exceptions.BadRequestError,  # also covers ContentPolicyViolationError, etc.
     litellm.exceptions.NotFoundError,
     litellm.exceptions.InternalServerError,
 )
@@ -144,8 +144,8 @@ class LLMProvider:
             response = await litellm.acompletion(**kwargs)
 
             if stream:
-                # For streaming, we return a generator
-                return self._handle_stream_response(response, model)
+                # For streaming, aggregate the chunks into a single result
+                return await self._handle_stream_response(response, model)
 
             # Handle regular response
             choice = response.choices[0]
@@ -236,9 +236,7 @@ class LLMProvider:
         except Exception as e:
             raise LLMCallError(f"Streaming failed for {model}: {e}", retryable=False) from e
 
-    async def _handle_stream_response(
-        self, response: Any, model: str
-    ) -> CompletionResult:
+    async def _handle_stream_response(self, response: Any, model: str) -> CompletionResult:
         """Handle streaming response and aggregate into a single result."""
         content_parts = []
         async for chunk in response:

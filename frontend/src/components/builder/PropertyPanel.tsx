@@ -24,17 +24,19 @@ export function PropertyPanel({
   onDeleteNode,
   onClose,
 }: PropertyPanelProps) {
-  if (!selectedNode) return null;
-
-  const nodeType = selectedNode.type || "unknown";
-  const nodeData = (selectedNode.data || {}) as Record<string, unknown>;
+  const nodeData = (selectedNode?.data || {}) as Record<string, unknown>;
 
   const updateField = useCallback(
     (key: string, value: unknown) => {
-      onUpdateNode(selectedNode.id, { ...nodeData, [key]: value });
+      if (!selectedNode) return;
+      onUpdateNode(selectedNode.id, { ...(selectedNode.data as Record<string, unknown>), [key]: value });
     },
-    [selectedNode.id, nodeData, onUpdateNode],
+    [selectedNode, onUpdateNode],
   );
+
+  if (!selectedNode) return null;
+
+  const nodeType = selectedNode.type || "unknown";
 
   return (
     <div className="flex h-full w-72 flex-col border-l bg-card">

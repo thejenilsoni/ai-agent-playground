@@ -29,7 +29,9 @@ class KnowledgeBase(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     # Relationships
-    documents = relationship("KBDocuments", back_populates="knowledge_base", cascade="all, delete-orphan")
+    documents = relationship(
+        "KBDocuments", back_populates="knowledge_base", cascade="all, delete-orphan"
+    )
 
 
 class KBDocuments(Base):

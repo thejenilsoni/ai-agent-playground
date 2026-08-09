@@ -51,7 +51,7 @@
     "edges": [
       { "id": "e1", "source": "input-1", "target": "tool-1", "sourceHandle": "output", "targetHandle": "input" },
       { "id": "e2", "source": "input-1", "target": "llm-1", "sourceHandle": "output", "targetHandle": "input" },
-      { "id": "e3", "source": "tool-1", "target": "llm-1", "sourceHandle": "output", "targetHandle": "context" },
+      { "id": "e3", "source": "tool-1", "target": "llm-1", "sourceHandle": "result", "targetHandle": "context" },
       { "id": "e4", "source": "llm-1", "target": "output-1", "sourceHandle": "output", "targetHandle": "input" }
     ]
   }
