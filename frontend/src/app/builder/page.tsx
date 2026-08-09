@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { type Node, type Edge } from "@xyflow/react";
-import { Save, Download, Upload, Trash2 } from "lucide-react";
+import { Save, Download, Upload, Trash2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Canvas } from "@/components/builder/Canvas";
 import { NodePalette } from "@/components/builder/NodePalette";
@@ -22,12 +23,60 @@ import { agentsApi } from "@/lib/api-client";
 import { serializeGraph, deserializeGraph } from "@/lib/graph-serializer";
 
 export default function BuilderPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex h-full items-center justify-center">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </div>
+      }
+    >
+      <BuilderPageInner />
+    </Suspense>
+  );
+}
+
+function BuilderPageInner() {
+  const searchParams = useSearchParams();
+  const agentIdParam = searchParams.get("agentId");
+
   const [nodes, setNodes] = useState<Node[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
   const [selectedNode, setSelectedNode] = useState<Node | null>(null);
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
   const [agentName, setAgentName] = useState("");
   const [agentDescription, setAgentDescription] = useState("");
+  const [loadedAgentId, setLoadedAgentId] = useState<string | null>(null);
+  // Lazily seeded from the initial agentId param so a spinner shows
+  // immediately on first render when we know a fetch is coming, without
+  // calling setState synchronously inside the effect body below.
+  const [loadingAgent, setLoadingAgent] = useState(() => Boolean(agentIdParam));
+
+  // Load an existing agent onto the canvas when navigated with ?agentId=<id>
+  useEffect(() => {
+    if (!agentIdParam) return;
+    let cancelled = false;
+    agentsApi
+      .get(agentIdParam)
+      .then((agent) => {
+        if (cancelled) return;
+        const { nodes: loadedNodes, edges: loadedEdges } = deserializeGraph(agent.graph_json);
+        setNodes(loadedNodes);
+        setEdges(loadedEdges);
+        setLoadedAgentId(agent.id);
+        setAgentName(agent.name);
+        setAgentDescription(agent.description || "");
+      })
+      .catch(() => {
+        if (!cancelled) toast.error("Failed to load agent");
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingAgent(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [agentIdParam]);
 
   // Find selected node from the nodes array
   const handleNodesChange = useCallback(
@@ -81,20 +130,28 @@ export default function BuilderPage() {
 
     try {
       const graph = serializeGraph(nodes, edges);
-      await agentsApi.create({
-        name: agentName,
-        description: agentDescription || undefined,
-        graph_json: graph,
-        agent_type: "text",
-      });
-      toast.success("Agent saved successfully!");
+      if (loadedAgentId) {
+        await agentsApi.update(loadedAgentId, {
+          name: agentName,
+          description: agentDescription || undefined,
+          graph_json: graph,
+        });
+        toast.success("Agent updated successfully!");
+      } else {
+        const created = await agentsApi.create({
+          name: agentName,
+          description: agentDescription || undefined,
+          graph_json: graph,
+          agent_type: "text",
+        });
+        setLoadedAgentId(created.id);
+        toast.success("Agent saved successfully!");
+      }
       setSaveDialogOpen(false);
-      setAgentName("");
-      setAgentDescription("");
     } catch {
       toast.error("Failed to save agent");
     }
-  }, [agentName, agentDescription, nodes, edges]);
+  }, [agentName, agentDescription, nodes, edges, loadedAgentId]);
 
   const handleExport = useCallback(() => {
     const graph = serializeGraph(nodes, edges);
@@ -156,11 +213,9 @@ export default function BuilderPage() {
             Export
           </Button>
           <Dialog open={saveDialogOpen} onOpenChange={setSaveDialogOpen}>
-            <DialogTrigger>
-              <Button size="sm">
-                <Save className="mr-2 h-4 w-4" />
-                Save Agent
-              </Button>
+            <DialogTrigger render={<Button size="sm" />}>
+              <Save className="mr-2 h-4 w-4" />
+              Save Agent
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
@@ -197,7 +252,12 @@ export default function BuilderPage() {
       {/* Builder Layout */}
       <div className="flex flex-1 overflow-hidden">
         <NodePalette />
-        <div className="flex-1">
+        <div className="relative flex-1">
+          {loadingAgent && (
+            <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/60">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          )}
           <Canvas
             nodes={nodes}
             edges={edges}

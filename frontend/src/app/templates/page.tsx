@@ -173,10 +173,10 @@ export default function TemplatesPage() {
         graph_json: graphJson as unknown as Agent["graph_json"],
       });
     },
-    onSuccess: () => {
+    onSuccess: (created) => {
       toast.success("Agent created from template!");
       queryClient.invalidateQueries({ queryKey: ["agents"] });
-      router.push("/builder");
+      router.push(`/builder?agentId=${created.id}`);
     },
     onError: (err: Error) => {
       toast.error(`Import failed: ${err.message}`);
@@ -186,10 +186,10 @@ export default function TemplatesPage() {
   // Import saved template mutation
   const importSavedMutation = useMutation({
     mutationFn: (templateId: string) => templatesApi.import(templateId),
-    onSuccess: () => {
+    onSuccess: (created) => {
       toast.success("Agent created from saved template!");
       queryClient.invalidateQueries({ queryKey: ["agents"] });
-      router.push("/builder");
+      router.push(`/builder?agentId=${created.id}`);
     },
     onError: (err: Error) => {
       toast.error(`Import failed: ${err.message}`);
