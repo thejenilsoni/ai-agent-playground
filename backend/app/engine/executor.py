@@ -1,5 +1,6 @@
 """DAG Executor - topological execution of agent graphs."""
 
+import asyncio
 import time
 import uuid
 from collections import defaultdict
@@ -17,6 +18,10 @@ from app.models.agent import Agent
 
 # Maximum iterations per node to prevent infinite loops
 MAX_ITERATIONS = 10
+
+# Default per-node execution timeout, in seconds. Individual nodes can
+# override this via node_data["timeout_seconds"].
+DEFAULT_NODE_TIMEOUT_SECONDS = 60
 
 
 async def execute_agent(
@@ -53,6 +58,8 @@ async def execute_graph(
     agent_id: str,
     api_keys: dict[str, str] | None = None,
     ws: WebSocket | None = None,
+    trace_out: list[dict[str, Any]] | None = None,
+    run_id: str | None = None,
 ) -> str:
     """Execute a graph definition.
 
@@ -60,9 +67,22 @@ async def execute_graph(
     - Node execution order based on dependencies
     - Condition branching
     - Cycle detection with max-iteration guard
+    - Per-node timeouts (so a hanging node can't block the whole run)
     - Streaming events via WebSocket
+
+    If `trace_out` is provided, the per-node trace steps (the same data
+    returned by `context.get_trace_dicts()`) are appended to it once the
+    run finishes, so callers can persist the full trace even though the
+    return value here is just the final output text.
+
+    `run_id` lets a caller that has already created the persisted Run row
+    (e.g. the websocket handler) pass that same id through, so the
+    run_started/run_complete events streamed to the client reference the
+    same id the run is stored under - otherwise the id a client learns of
+    live could never be used to fetch that run's history afterward. If
+    omitted, a fresh id is generated (matching the previous behavior).
     """
-    run_id = str(uuid.uuid4())
+    run_id = run_id or str(uuid.uuid4())
     nodes = graph.get("nodes", [])
     edges = graph.get("edges", [])
 
@@ -118,13 +138,29 @@ async def execute_graph(
         if node_id in completed or node_id in pruned:
             continue
 
-        # Check max iterations
+        node = node_map.get(node_id)
+
+        # Check max iterations - this guards against cycles in the graph
+        # (a node that keeps getting re-queued, e.g. via a condition loop
+        # feeding back into itself, would otherwise run forever).
         exec_counts[node_id] += 1
         if exec_counts[node_id] > MAX_ITERATIONS:
-            await streaming_manager.send_error(ws, node_id, f"Max iterations ({MAX_ITERATIONS}) exceeded")
+            error_msg = (
+                f"Max iterations ({MAX_ITERATIONS}) exceeded for node '{node_id}' "
+                "- likely a cycle in the graph"
+            )
+            step_num = context.next_step()
+            trace_step = TraceStep(
+                node_id=node_id,
+                node_type=node.get("type", "") if node else "",
+                step=step_num,
+                status="error",
+                error=error_msg,
+            )
+            context.add_trace(trace_step)
+            await streaming_manager.send_error(ws, node_id, error_msg)
             continue
 
-        node = node_map.get(node_id)
         if not node:
             continue
 
@@ -167,8 +203,20 @@ async def execute_graph(
             await streaming_manager.send_error(ws, node_id, error_msg)
             continue
 
+        raw_timeout = node_data.get("timeout_seconds")
+        timeout_seconds = DEFAULT_NODE_TIMEOUT_SECONDS if raw_timeout is None else raw_timeout
         try:
-            output = await handler(node_id, node_data, input_data, context)
+            timeout_seconds = float(timeout_seconds)
+            if timeout_seconds <= 0:
+                timeout_seconds = DEFAULT_NODE_TIMEOUT_SECONDS
+        except (TypeError, ValueError):
+            timeout_seconds = DEFAULT_NODE_TIMEOUT_SECONDS
+
+        try:
+            output = await asyncio.wait_for(
+                handler(node_id, node_data, input_data, context),
+                timeout=timeout_seconds,
+            )
             duration_ms = int((time.time() - start_time) * 1000)
 
             # Store output
@@ -211,7 +259,10 @@ async def execute_graph(
 
         except Exception as e:
             duration_ms = int((time.time() - start_time) * 1000)
-            error_msg = str(e)
+            if isinstance(e, asyncio.TimeoutError):
+                error_msg = f"Node timed out after {timeout_seconds:g}s"
+            else:
+                error_msg = str(e)
 
             trace_step.status = "error"
             trace_step.error = error_msg
@@ -231,9 +282,11 @@ async def execute_graph(
                     ready_queue.append(target_id)
 
     # Send run complete event
-    await streaming_manager.send_run_complete(
-        ws, run_id, final_output, context.get_trace_dicts()
-    )
+    trace_dicts = context.get_trace_dicts()
+    await streaming_manager.send_run_complete(ws, run_id, final_output, trace_dicts)
+
+    if trace_out is not None:
+        trace_out.extend(trace_dicts)
 
     return final_output
 

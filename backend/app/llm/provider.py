@@ -31,6 +31,56 @@ class CompletionResult(BaseModel):
     provider: str = ""
 
 
+class LLMCallError(ValueError):
+    """Raised when an LLM call fails.
+
+    `retryable` flags whether the underlying failure is transient (network
+    errors, rate limits, timeouts, upstream 5xxs) as opposed to a
+    non-retryable failure (bad request, auth, content policy, etc.) so
+    callers can decide whether to retry. Subclasses ValueError to stay
+    backward compatible with any existing `except ValueError` handling.
+    """
+
+    def __init__(self, message: str, *, retryable: bool = False) -> None:
+        super().__init__(message)
+        self.retryable = retryable
+
+
+# litellm exception types that represent transient/retryable failures
+# (network issues, rate limiting, timeouts, a service explicitly signaling
+# it's temporarily unavailable via a 503). Deliberately NOT included:
+# litellm.exceptions.InternalServerError - empirically, some providers'
+# litellm integrations raise this for local/deterministic problems (e.g.
+# missing credentials) rather than genuine upstream 5xxs, so treating it as
+# retryable risks silently retrying (and delaying) a failure that will
+# never succeed. Being conservative here is safer than retrying blindly.
+_RETRYABLE_LITELLM_EXCEPTIONS = (
+    litellm.exceptions.RateLimitError,
+    litellm.exceptions.APIConnectionError,  # also covers litellm.exceptions.Timeout
+    litellm.exceptions.ServiceUnavailableError,
+)
+
+# litellm exception types that should never be retried (the request itself
+# is invalid, or credentials/permissions are the problem).
+_NON_RETRYABLE_LITELLM_EXCEPTIONS = (
+    litellm.exceptions.AuthenticationError,
+    litellm.exceptions.PermissionDeniedError,
+    litellm.exceptions.BadRequestError,  # also covers ContentPolicyViolationError, ContextWindowExceededError, etc.
+    litellm.exceptions.NotFoundError,
+    litellm.exceptions.InternalServerError,
+)
+
+
+def _wrap_litellm_error(e: Exception, model: str, action: str) -> LLMCallError:
+    """Translate a litellm exception into an LLMCallError with retryability info."""
+    if isinstance(e, _NON_RETRYABLE_LITELLM_EXCEPTIONS):
+        return LLMCallError(f"{action} failed for {model}: {e}", retryable=False)
+    if isinstance(e, _RETRYABLE_LITELLM_EXCEPTIONS):
+        return LLMCallError(f"{action} failed for {model}: {e}", retryable=True)
+    # Unknown/unclassified error - be conservative and don't retry.
+    return LLMCallError(f"{action} failed for {model}: {e}", retryable=False)
+
+
 class LLMProvider:
     """Unified LLM provider using litellm for multi-provider support.
 
@@ -123,11 +173,20 @@ class LLMProvider:
             )
 
         except litellm.exceptions.AuthenticationError as e:
-            raise ValueError(f"Authentication failed for {model}: {e}")
+            raise LLMCallError(f"Authentication failed for {model}: {e}", retryable=False) from e
         except litellm.exceptions.RateLimitError as e:
-            raise ValueError(f"Rate limit exceeded for {model}: {e}")
+            raise LLMCallError(f"Rate limit exceeded for {model}: {e}", retryable=True) from e
+        except (
+            litellm.exceptions.PermissionDeniedError,
+            litellm.exceptions.BadRequestError,
+            litellm.exceptions.NotFoundError,
+            litellm.exceptions.APIConnectionError,
+            litellm.exceptions.ServiceUnavailableError,
+            litellm.exceptions.InternalServerError,
+        ) as e:
+            raise _wrap_litellm_error(e, model, "LLM call") from e
         except Exception as e:
-            raise ValueError(f"LLM call failed for {model}: {e}")
+            raise LLMCallError(f"LLM call failed for {model}: {e}", retryable=False) from e
 
     async def stream_complete(
         self,
@@ -163,8 +222,19 @@ class LLMProvider:
             async for chunk in response:
                 if chunk.choices and chunk.choices[0].delta.content:
                     yield chunk.choices[0].delta.content
+        except (
+            litellm.exceptions.AuthenticationError,
+            litellm.exceptions.RateLimitError,
+            litellm.exceptions.PermissionDeniedError,
+            litellm.exceptions.BadRequestError,
+            litellm.exceptions.NotFoundError,
+            litellm.exceptions.APIConnectionError,
+            litellm.exceptions.ServiceUnavailableError,
+            litellm.exceptions.InternalServerError,
+        ) as e:
+            raise _wrap_litellm_error(e, model, "Streaming") from e
         except Exception as e:
-            raise ValueError(f"Streaming failed for {model}: {e}")
+            raise LLMCallError(f"Streaming failed for {model}: {e}", retryable=False) from e
 
     async def _handle_stream_response(
         self, response: Any, model: str

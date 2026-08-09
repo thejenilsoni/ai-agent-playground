@@ -64,6 +64,7 @@ async def create_run(run_data: RunCreate, db: AsyncSession = Depends(get_db)) ->
     import time
     start_time = time.time()
 
+    trace_steps: list[dict[str, Any]] = []
     try:
         output = await execute_graph(
             graph=agent.graph_json,
@@ -71,6 +72,7 @@ async def create_run(run_data: RunCreate, db: AsyncSession = Depends(get_db)) ->
             agent_id=agent.id,
             api_keys=run_data.api_keys,
             ws=None,  # Non-streaming
+            trace_out=trace_steps,
         )
         status = "completed"
         error_msg = None
@@ -87,7 +89,7 @@ async def create_run(run_data: RunCreate, db: AsyncSession = Depends(get_db)) ->
         status=status,
         input_text=run_data.input_text,
         output_text=output,
-        trace_json=[],
+        trace_json=trace_steps,
         latency_ms=latency_ms,
         error_message=error_msg,
     )
