@@ -1,9 +1,9 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { type Node, type Edge } from "@xyflow/react";
-import { Save, Download, Upload, Trash2, Loader2 } from "lucide-react";
+import { Save, Download, Upload, Trash2, Loader2, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Canvas } from "@/components/builder/Canvas";
 import { NodePalette } from "@/components/builder/NodePalette";
@@ -37,6 +37,7 @@ export default function BuilderPage() {
 }
 
 function BuilderPageInner() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const agentIdParam = searchParams.get("agentId");
 
@@ -51,6 +52,7 @@ function BuilderPageInner() {
   // immediately on first render when we know a fetch is coming, without
   // calling setState synchronously inside the effect body below.
   const [loadingAgent, setLoadingAgent] = useState(() => Boolean(agentIdParam));
+  const [agentLoadError, setAgentLoadError] = useState<string | null>(null);
 
   // Load an existing agent onto the canvas when navigated with ?agentId=<id>
   useEffect(() => {
@@ -67,8 +69,11 @@ function BuilderPageInner() {
         setAgentName(agent.name);
         setAgentDescription(agent.description || "");
       })
-      .catch(() => {
-        if (!cancelled) toast.error("Failed to load agent");
+      .catch((err) => {
+        if (cancelled) return;
+        const message = err instanceof Error ? err.message : "Failed to load agent";
+        setAgentLoadError(message);
+        toast.error(`Failed to load agent: ${message}`);
       })
       .finally(() => {
         if (!cancelled) setLoadingAgent(false);
@@ -77,6 +82,11 @@ function BuilderPageInner() {
       cancelled = true;
     };
   }, [agentIdParam]);
+
+  // Dismiss the load error and continue with a blank canvas
+  const handleStartFresh = useCallback(() => {
+    setAgentLoadError(null);
+  }, []);
 
   // Find selected node from the nodes array
   const handleNodesChange = useCallback(
@@ -256,6 +266,23 @@ function BuilderPageInner() {
           {loadingAgent && (
             <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/60">
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          )}
+          {agentLoadError && (
+            <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/80 p-4">
+              <div className="max-w-sm rounded-lg border border-red-500/30 bg-background p-6 text-center shadow-sm">
+                <AlertCircle className="mx-auto mb-3 h-8 w-8 text-red-500" />
+                <p className="mb-1 font-medium">Couldn&apos;t load this agent</p>
+                <p className="mb-4 text-sm text-muted-foreground">{agentLoadError}</p>
+                <div className="flex justify-center gap-2">
+                  <Button variant="outline" size="sm" onClick={handleStartFresh}>
+                    Start Fresh
+                  </Button>
+                  <Button size="sm" onClick={() => router.push("/templates")}>
+                    Back to Templates
+                  </Button>
+                </div>
+              </div>
             </div>
           )}
           <Canvas
