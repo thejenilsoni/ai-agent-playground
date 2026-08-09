@@ -16,12 +16,60 @@ from app.engine.streaming import streaming_manager
 from app.models.agent import Agent
 
 
-# Maximum iterations per node to prevent infinite loops
-MAX_ITERATIONS = 10
-
 # Default per-node execution timeout, in seconds. Individual nodes can
 # override this via node_data["timeout_seconds"].
 DEFAULT_NODE_TIMEOUT_SECONDS = 60
+
+
+def _find_cycle(
+    node_ids: list[str], outgoing: dict[str, list[dict[str, Any]]]
+) -> list[str] | None:
+    """Detect a cycle in the graph via DFS with white/gray/black coloring.
+
+    Returns the list of node ids that form a cycle (in order, first==last
+    implied) if one is found, else None. Runs over ALL nodes - not just
+    those reachable from the chosen start nodes - so a cycle in a
+    disconnected component is still caught.
+    """
+    white, gray, black = 0, 1, 2
+    color: dict[str, int] = dict.fromkeys(node_ids, white)
+    parent: dict[str, str] = {}
+
+    for start in node_ids:
+        if color.get(start) != white:
+            continue
+
+        stack = [(start, iter(outgoing.get(start, [])))]
+        color[start] = gray
+
+        while stack:
+            node_id, edge_iter = stack[-1]
+            edge = next(edge_iter, None)
+            if edge is None:
+                color[node_id] = black
+                stack.pop()
+                continue
+
+            target = edge["target"]
+            target_color = color.get(target, white)
+            if target_color == white:
+                parent[target] = node_id
+                color[target] = gray
+                stack.append((target, iter(outgoing.get(target, []))))
+            elif target_color == gray:
+                # Found a back edge -> cycle. Walk parents back to `target`
+                # to reconstruct the cycle path.
+                cycle = [target]
+                cur = node_id
+                while cur != target:
+                    cycle.append(cur)
+                    cur = parent[cur]
+                cycle.append(target)
+                cycle.reverse()
+                return cycle
+            # BLACK targets are already fully explored - no cycle through them.
+
+    return None
 
 
 async def execute_agent(
@@ -66,7 +114,9 @@ async def execute_graph(
     Performs topological execution of the DAG, handling:
     - Node execution order based on dependencies
     - Condition branching
-    - Cycle detection with max-iteration guard
+    - Upfront cycle detection (the graph is rejected with a clear error
+      before anything runs if it contains a cycle - this is a strict DAG
+      executor, there is no "loop" node type)
     - Per-node timeouts (so a hanging node can't block the whole run)
     - Streaming events via WebSocket
 
@@ -109,8 +159,16 @@ async def execute_graph(
         incoming[edge["target"]].append(edge)
         outgoing[edge["source"]].append(edge)
 
-    # Track execution counts for cycle detection
-    exec_counts: dict[str, int] = defaultdict(int)
+    # Reject cyclic graphs upfront. This is a strict DAG executor - there is
+    # no "loop" node type - so any cycle is a user error in the graph
+    # definition, not something we should silently truncate around.
+    cycle = _find_cycle(list(node_map.keys()), outgoing)
+    if cycle is not None:
+        error_msg = (
+            "Graph contains a cycle involving node(s): " + " -> ".join(cycle)
+        )
+        await streaming_manager.send_error(ws, None, error_msg)
+        return ""
 
     # Track which nodes have been completed
     completed: set[str] = set()
@@ -131,7 +189,24 @@ async def execute_graph(
     ready_queue: list[str] = list(start_nodes)
     final_output = ""
 
+    # Defensive backstop only: the upfront cycle check above should make it
+    # impossible for the loop below to revisit the same node more than once,
+    # but this cap ensures a bug in that check (or in the re-queueing logic)
+    # can never hang a run forever.
+    max_loop_iterations = len(nodes) * 2
+    loop_iterations = 0
+
     while ready_queue and not context.cancelled:
+        loop_iterations += 1
+        if loop_iterations > max_loop_iterations:
+            error_msg = (
+                f"Execution aborted after {max_loop_iterations} loop iterations "
+                "- this should not happen for an acyclic graph and likely "
+                "indicates an executor bug"
+            )
+            await streaming_manager.send_error(ws, None, error_msg)
+            break
+
         node_id = ready_queue.pop(0)
 
         # Skip if already completed or pruned
@@ -139,28 +214,6 @@ async def execute_graph(
             continue
 
         node = node_map.get(node_id)
-
-        # Check max iterations - this guards against cycles in the graph
-        # (a node that keeps getting re-queued, e.g. via a condition loop
-        # feeding back into itself, would otherwise run forever).
-        exec_counts[node_id] += 1
-        if exec_counts[node_id] > MAX_ITERATIONS:
-            error_msg = (
-                f"Max iterations ({MAX_ITERATIONS}) exceeded for node '{node_id}' "
-                "- likely a cycle in the graph"
-            )
-            step_num = context.next_step()
-            trace_step = TraceStep(
-                node_id=node_id,
-                node_type=node.get("type", "") if node else "",
-                step=step_num,
-                status="error",
-                error=error_msg,
-            )
-            context.add_trace(trace_step)
-            await streaming_manager.send_error(ws, node_id, error_msg)
-            continue
-
         if not node:
             continue
 

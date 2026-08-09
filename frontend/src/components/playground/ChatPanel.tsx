@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Send, Square, Loader2, AlertCircle, RefreshCw } from "lucide-react";
 import ReactMarkdown from "react-markdown";
@@ -28,7 +28,7 @@ export function ChatPanel() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const { selectedAgent, setSelectedAgent } = useAgentStore();
-  const { startRun, cancelRun, isRunning, streamingOutput, error: runError } = useAgentRun();
+  const { startRun, cancelRun, isRunning, streamingOutput } = useAgentRun();
 
   // Fetch agents for selector
   const {
@@ -60,33 +60,35 @@ export function ChatPanel() {
     }
   }, [agents, selectedAgent, setSelectedAgent]);
 
-  // Turn a failed run into a visible chat message instead of a stuck spinner
-  useEffect(() => {
-    if (!runError) return;
-    setMessages((prev) => {
-      if (prev.length === 0) return prev;
-      const last = prev[prev.length - 1];
-      if (last.role === "assistant" && !last.content) {
-        return [...prev.slice(0, -1), { role: "assistant", content: runError, isError: true }];
-      }
-      return prev;
-    });
-  }, [runError]);
-
   // Auto-scroll to bottom
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, streamingOutput]);
 
-  // Add streaming output as assistant message
-  useEffect(() => {
-    if (streamingOutput && !isRunning) {
-      setMessages((prev) => [
-        ...prev.slice(0, -1), // Remove the "thinking" message
-        { role: "assistant", content: streamingOutput },
-      ]);
-    }
-  }, [streamingOutput, isRunning]);
+  // Turn a failed run into a visible chat message instead of a stuck spinner.
+  // Fired directly from useAgentRun at the moment a run actually errors,
+  // rather than from an effect watching for an error-state transition.
+  const handleRunError = useCallback((message: string) => {
+    setMessages((prev) => {
+      if (prev.length === 0) return prev;
+      const last = prev[prev.length - 1];
+      if (last.role === "assistant" && !last.content) {
+        return [...prev.slice(0, -1), { role: "assistant", content: message, isError: true }];
+      }
+      return prev;
+    });
+  }, []);
+
+  // Replace the "thinking" placeholder with the final assistant output.
+  // Fired directly from useAgentRun when the run completes, rather than
+  // from an effect watching for streamingOutput/isRunning to settle.
+  const handleRunComplete = useCallback((finalOutput: string) => {
+    if (!finalOutput) return;
+    setMessages((prev) => [
+      ...prev.slice(0, -1), // Remove the "thinking" message
+      { role: "assistant", content: finalOutput },
+    ]);
+  }, []);
 
   const handleSend = async () => {
     if (!input.trim() || !selectedAgent || isRunning) return;
@@ -96,7 +98,10 @@ export function ChatPanel() {
     setMessages((prev) => [...prev, userMessage, thinkingMessage]);
     setInput("");
 
-    await startRun(selectedAgent.id, input);
+    await startRun(selectedAgent.id, input, {
+      onError: handleRunError,
+      onComplete: handleRunComplete,
+    });
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
